@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["docs/DECISIONS.md", "docs/PROGRESS.md"],
+  "permission": {
+    "edit": "allow",
+    "bash": {
+      "*": "ask",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git branch*": "allow",
+      "git add*": "allow",
+      "git worktree*": "allow",
+      "git commit*": "ask",
+      "git checkout*": "ask",
+      "git merge*": "ask",
+      "git push*": "deny",
+      "git reset*": "deny",
+      "git clean*": "deny",
+      "git rebase*": "ask",
+      "npm *": "allow",
+      "npx *": "allow",
+      "node *": "allow",
+      "python *": "allow",
+      "pytest*": "allow",
+      "make *": "allow",
+      "docker compose*": "allow",
+      "docker compose down -v*": "deny",
+      "docker system prune*": "deny",
+      "docker volume rm*": "deny",
+      "rg *": "allow",
+      "rm *": "deny",
+      "rm -rf*": "deny",
+      "sudo *": "deny",
+      "winget *": "deny",
+      "pacman *": "deny",
+      "Remove-Item*": "ask",
+      "curl *": "ask"
+    }
+  }
+}

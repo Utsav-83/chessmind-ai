@@ -1,0 +1,340 @@
+openapi: 3.1.0
+info:
+  title: ChessMind AI API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000
+security:
+  - cookieAuth: []
+tags:
+  - {name: auth}
+  - {name: games}
+  - {name: analysis}
+  - {name: explanations}
+  - {name: coach}
+  - {name: puzzles}
+  - {name: learning}
+  - {name: historical}
+  - {name: health}
+paths:
+  /api/v1/health:
+    get:
+      tags: [health]
+      operationId: health
+      summary: "Check service health"
+      security: []
+      responses:
+        '200': {$ref: '#/components/responses/Health'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: "Register a new user"
+      requestBody: {$ref: '#/components/requestBodies/AuthInput'}
+      responses:
+        '201': {$ref: '#/components/responses/Me'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: "Authenticate user"
+      requestBody: {$ref: '#/components/requestBodies/AuthInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Me'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: "Sign out current user"
+      responses:
+        '204': {description: Signed out}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: "Get current authenticated user"
+      responses:
+        '200': {$ref: '#/components/responses/Me'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/users/me:
+    delete:
+      tags: [auth]
+      operationId: deleteMe
+      summary: "Delete current user account"
+      responses:
+        '204': {description: Account deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/users/me/export:
+    get:
+      tags: [auth]
+      operationId: exportMe
+      summary: "Export current user data"
+      responses:
+        '200': {description: User data export, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [auth]
+      operationId: deleteMeExport
+      summary: "Delete export request"
+      responses:
+        '204': {description: Export request removed}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/games:
+    get:
+      tags: [games]
+      operationId: listGames
+      summary: "List games for current user"
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+      responses:
+        '200': {$ref: '#/components/responses/GamePage'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/games/upload:
+    post:
+      tags: [games]
+      operationId: uploadGame
+      summary: "Upload a PGN game file"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                user_color: {type: string, enum: [white, black, unknown]}
+      responses:
+        '201': {$ref: '#/components/responses/Game'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/games/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [games]
+      operationId: getGame
+      summary: "Get game details and moves"
+      responses:
+        '200': {$ref: '#/components/responses/Game'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/games/{id}/analysis:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [analysis]
+      operationId: getGameAnalysis
+      summary: "Get analysis report for a game"
+      responses:
+        '200': {$ref: '#/components/responses/PositionList'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [analysis]
+      operationId: startAnalysis
+      summary: "Start engine analysis for a game"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                depth: {type: integer, minimum: 1, maximum: 30, default: 16}
+                multipv: {type: integer, minimum: 1, maximum: 3, default: 1}
+                plies: {type: array, items: {type: integer, minimum: 0}}
+      responses:
+        '202': {$ref: '#/components/responses/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/analysis-jobs/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [analysis]
+      operationId: getAnalysisJob
+      summary: "Get status of an analysis job"
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/analysis-jobs/{id}/retry:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [analysis]
+      operationId: retryAnalysisJob
+      summary: "Retry a failed analysis job"
+      responses:
+        '202': {$ref: '#/components/responses/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/analysis-jobs/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [analysis]
+      operationId: cancelAnalysisJob
+      summary: "Cancel a running analysis job"
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/explanations:
+    get:
+      tags: [explanations]
+      operationId: listExplanations
+      summary: "List AI explanations for game positions"
+      parameters:
+        - {name: game_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/PageSize'}
+      responses:
+        '200': {$ref: '#/components/responses/ExplanationPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/explanations/{id}/retry:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [explanations]
+      operationId: retryExplanation
+      summary: "Retry an explanation generation"
+      responses:
+        '202': {$ref: '#/components/responses/Explanation'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/coach/chat:
+    post:
+      tags: [coach]
+      operationId: coachChat
+      summary: "Ask the game-aware AI coach"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [message], properties: {game_id: {type: string, format: uuid}, message: {type: string, minLength: 1}}}
+      responses:
+        '200': {$ref: '#/components/responses/CoachReply'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/historical-games/search:
+    post:
+      tags: [historical]
+      operationId: searchHistoricalGames
+      summary: "Search historical games by player and filters"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [white, black], properties: {white: {type: string}, black: {type: string}, event: {type: string}, year: {type: integer}, played_at: {type: string, format: date}, round: {type: string}, result: {type: string}, color: {type: string, enum: [white, black]}}}
+      responses:
+        '200': {$ref: '#/components/responses/CandidateList'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/historical-games/{candidate_id}/import:
+    parameters: [{$ref: '#/components/parameters/CandidateId'}]
+    post:
+      tags: [historical]
+      operationId: importHistoricalGame
+      summary: "Import a historical game candidate"
+      responses:
+        '201': {$ref: '#/components/responses/Game'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/puzzles/next:
+    get:
+      tags: [puzzles]
+      operationId: nextPuzzle
+      summary: "Get next personalized puzzle"
+      responses:
+        '200': {$ref: '#/components/responses/Puzzle'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/puzzles/generate:
+    post:
+      tags: [puzzles]
+      operationId: generatePuzzle
+      summary: "Generate puzzles from game positions"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {game_id: {type: string, format: uuid}, theme: {type: string}}}
+      responses:
+        '202': {$ref: '#/components/responses/Puzzle'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/puzzles/{id}/hint:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [puzzles]
+      operationId: puzzleHint
+      summary: "Get a hint for a puzzle"
+      responses:
+        '200': {$ref: '#/components/responses/Hint'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/puzzles/{id}/attempts:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [puzzles]
+      operationId: submitPuzzleAttempt
+      summary: "Submit a puzzle solution attempt"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [submitted_moves], properties: {submitted_moves: {type: array, items: {type: string}}, hints_used: {type: integer, minimum: 0}, duration_ms: {type: integer, minimum: 0}}}
+      responses:
+        '201': {$ref: '#/components/responses/Attempt'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/learning/profile:
+    get:
+      tags: [learning]
+      operationId: getLearningProfile
+      summary: "Get user learning profile"
+      responses:
+        '200': {$ref: '#/components/responses/Profile'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/learning/recommendations:
+    get:
+      tags: [learning]
+      operationId: listRecommendations
+      summary: "List personalized learning recommendations"
+      responses:
+        '200': {$ref: '#/components/responses/RecommendationList'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    cookieAuth: {type: apiKey, in: cookie, name: chessmind_session}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    CandidateId: {name: candidate_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Page: {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+    PageSize: {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+  requestBodies:
+    AuthInput:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, required: [email, password], properties: {email: {type: string, format: email}, password: {type: string, minLength: 8}, display_name: {type: string}}}
+  schemas:
+    Error: {type: object, required: [error], properties: {error: {type: object, required: [code, message, request_id], properties: {code: {type: string}, message: {type: string}, request_id: {type: string}}}}}
+    PageMeta: {type: object, required: [page, page_size, total], properties: {page: {type: integer}, page_size: {type: integer}, total: {type: integer}}}
+    User: {type: object, required: [id, email, created_at], properties: {id: {type: string, format: uuid}, email: {type: string, format: email}, display_name: {type: [string, 'null']}, created_at: {type: string, format: date-time}}}
+    Game: {type: object, required: [id, source_type, players, pgn_text, created_at], properties: {id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, source_type: {type: string}, source_name: {type: [string, 'null']}, source_url: {type: [string, 'null']}, players: {type: object, additionalProperties: {type: string}}, event: {type: [string, 'null']}, played_at: {type: [string, 'null'], format: date}, round: {type: [string, 'null']}, result: {type: [string, 'null']}, user_color: {type: [string, 'null'], enum: [white, black, unknown, null]}, pgn_text: {type: string}, created_at: {type: string, format: date-time}}}
+    GamePage: {type: object, required: [items, pagination], properties: {items: {type: array, items: {$ref: '#/components/schemas/Game'}}, pagination: {$ref: '#/components/schemas/PageMeta'}}}
+    Evaluation:
+      oneOf:
+        - {type: object, required: [perspective, cp], properties: {perspective: {const: white}, cp: {type: integer}, mate_in: false}}
+        - {type: object, required: [perspective, mate_in], properties: {perspective: {const: white}, mate_in: {type: integer}, cp: false}}
+    PositionAnalysis: {type: object, required: [id, game_id, ply, fen, eval_before, eval_after, label, is_critical, mock], properties: {id: {type: string, format: uuid}, game_id: {type: string, format: uuid}, ply: {type: integer}, fen: {type: string}, played_move: {type: [string, 'null']}, eval_before: {$ref: '#/components/schemas/Evaluation'}, eval_after: {$ref: '#/components/schemas/Evaluation'}, eval_loss: {type: [number, 'null']}, best_move: {type: [string, 'null']}, pv: {type: array, items: {type: string}}, depth: {type: integer}, nodes: {type: integer}, label: {type: string}, is_critical: {type: boolean}, mock: {const: true}}}
+    Job: {type: object, required: [id, game_id, status, progress, job_type, settings_json, mock], properties: {id: {type: string, format: uuid}, game_id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, status: {type: string, enum: [queued, running, completed, failed, cancelled]}, progress: {type: number, minimum: 0, maximum: 1}, job_type: {type: string, enum: [analysis, explain, puzzle_verify]}, settings_json: {type: object, additionalProperties: true}, engine_name: {type: [string, 'null']}, engine_version: {type: [string, 'null']}, depth: {type: [integer, 'null']}, time_limit_ms: {type: [integer, 'null']}, multipv: {type: [integer, 'null']}, error: {type: [string, 'null']}, created_at: {type: string, format: date-time}, started_at: {type: [string, 'null'], format: date-time}, finished_at: {type: [string, 'null'], format: date-time}, mock: {const: true}}}
+    Explanation: {type: object, required: [id, position_analysis_id, model_name, prompt_version, explanation_json, validation_status], properties: {id: {type: string, format: uuid}, position_analysis_id: {type: string, format: uuid}, model_name: {type: string}, prompt_version: {type: string}, explanation_json: {type: object, additionalProperties: true}, validation_status: {type: string}}}
+    ExplanationPage: {type: object, required: [items, pagination], properties: {items: {type: array, items: {$ref: '#/components/schemas/Explanation'}}, pagination: {$ref: '#/components/schemas/PageMeta'}}}
+    Puzzle: {type: object, required: [id, fen, side_to_move, theme, difficulty, verification_status, mock], properties: {id: {type: string, format: uuid}, source_game_id: {type: [string, 'null'], format: uuid}, source_position_id: {type: [string, 'null'], format: uuid}, owner_user_id: {type: [string, 'null'], format: uuid}, fen: {type: string}, side_to_move: {type: string, enum: [white, black]}, theme: {type: string}, difficulty: {type: string, enum: [easy, medium, hard]}, solution_json: {type: object, additionalProperties: true}, verification_status: {type: string}, mock: {const: true}}}
+    Attempt: {type: object, required: [id, puzzle_id, submitted_moves, is_correct, hints_used, attempted_at], properties: {id: {type: string, format: uuid}, puzzle_id: {type: string, format: uuid}, submitted_moves: {type: array, items: {type: string}}, is_correct: {type: boolean}, hints_used: {type: integer}, duration_ms: {type: [integer, 'null']}, attempted_at: {type: string, format: date-time}}}
+    Profile: {type: object, required: [theme_stats_json, confidence_json], properties: {user_id: {type: string, format: uuid}, theme_stats_json: {type: object, additionalProperties: true}, confidence_json: {type: object, additionalProperties: true}, updated_at: {type: string, format: date-time}, recommendations: {type: array, items: {type: object}}}}
+    Recommendation: {type: object, required: [id, theme, reason, priority, status], properties: {id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, puzzle_id: {type: [string, 'null'], format: uuid}, theme: {type: string}, reason: {type: string}, priority: {type: integer}, status: {type: string}}}
+    Candidate: {type: object, required: [id, source_name, source_ref, white, black, pgn_ref], properties: {id: {type: string, format: uuid}, source_name: {type: string}, source_ref: {type: string}, white: {type: string}, black: {type: string}, event: {type: [string, 'null']}, played_at: {type: [string, 'null'], format: date}, round: {type: [string, 'null']}, result: {type: [string, 'null']}, pgn_ref: {type: string}}}
+  responses:
+    Error: {description: Error response, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Health: {description: Service health, content: {application/json: {schema: {type: object, required: [status, database], properties: {status: {type: string}, database: {type: string}, worker_heartbeat_age_seconds: {type: [number, 'null']}}}}}}
+    Me: {description: Current user, content: {application/json: {schema: {type: object, required: [user], properties: {user: {$ref: '#/components/schemas/User'}}}}}}
+    Game: {description: Game, content: {application/json: {schema: {$ref: '#/components/schemas/Game'}}}}
+    GamePage: {description: Games page, content: {application/json: {schema: {$ref: '#/components/schemas/GamePage'}}}}
+    Job: {description: Analysis job, content: {application/json: {schema: {$ref: '#/components/schemas/Job'}}}}
+    PositionList: {description: Position analyses, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/PositionAnalysis'}}}}}
+    Explanation: {description: Explanation, content: {application/json: {schema: {$ref: '#/components/schemas/Explanation'}}}}
+    ExplanationPage: {description: Explanations page, content: {application/json: {schema: {$ref: '#/components/schemas/ExplanationPage'}}}}
+    CoachReply: {description: Coach response, content: {application/json: {schema: {type: object, required: [answer, mock], properties: {answer: {type: string}, references: {type: array, items: {type: string}}, mock: {const: true}}}}}}
+    CandidateList: {description: Historical candidates, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Candidate'}}}}}
+    Puzzle: {description: Puzzle, content: {application/json: {schema: {$ref: '#/components/schemas/Puzzle'}}}}
+    Hint: {description: Puzzle hint, content: {application/json: {schema: {type: object, required: [hint], properties: {hint: {type: string}}}}}}
+    Attempt: {description: Puzzle attempt, content: {application/json: {schema: {$ref: '#/components/schemas/Attempt'}}}}
+    Profile: {description: Learning profile, content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}}
+    RecommendationList: {description: Recommendations, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Recommendation'}}}}}
