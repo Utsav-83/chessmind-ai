@@ -254,11 +254,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/explanations": {
+    "/api/v1/games/{id}/explanations": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
             cookie?: never;
         };
         /** List AI explanations for game positions */
@@ -360,11 +362,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/puzzles/generate": {
+    "/api/v1/games/{id}/puzzles/generate": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
             cookie?: never;
         };
         get?: never;
@@ -1105,13 +1109,14 @@ export interface operations {
     };
     listExplanations: {
         parameters: {
-            query: {
-                game_id: string;
+            query?: {
                 page?: components["parameters"]["Page"];
                 page_size?: components["parameters"]["PageSize"];
             };
             header?: never;
-            path?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1216,14 +1221,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
-                    /** Format: uuid */
-                    game_id?: string;
                     theme?: string;
                 };
             };

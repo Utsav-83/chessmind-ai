@@ -172,13 +172,13 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Job'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/explanations:
+  /api/v1/games/{id}/explanations:
+    parameters: [{$ref: '#/components/parameters/Id'}]
     get:
       tags: [explanations]
       operationId: listExplanations
       summary: "List AI explanations for game positions"
       parameters:
-        - {name: game_id, in: query, required: true, schema: {type: string, format: uuid}}
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/PageSize'}
       responses:
@@ -236,16 +236,17 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Puzzle'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/puzzles/generate:
+  /api/v1/games/{id}/puzzles/generate:
+    parameters: [{$ref: '#/components/parameters/Id'}]
     post:
       tags: [puzzles]
       operationId: generatePuzzle
       summary: "Generate puzzles from game positions"
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
-            schema: {type: object, properties: {game_id: {type: string, format: uuid}, theme: {type: string}}}
+            schema: {type: object, properties: {theme: {type: string}}}
       responses:
         '202': {$ref: '#/components/responses/Puzzle'}
         default: {$ref: '#/components/responses/Error'}

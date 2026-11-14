@@ -16,7 +16,9 @@ const eslintConfig = [
       ".next/**",
       "public/mockServiceWorker.js",
       "src/api/schema.ts",
-      "node_modules/**"
+      "node_modules/**",
+      "test-results/**",
+      "playwright-report/**"
     ],
   },
 ];
