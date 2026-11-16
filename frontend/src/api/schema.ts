@@ -497,8 +497,16 @@ export interface components {
             /** @enum {string|null} */
             user_color?: "white" | "black" | "unknown" | null;
             pgn_text: string;
+            moves?: components["schemas"]["Move"][];
             /** Format: date-time */
             created_at: string;
+        };
+        Move: {
+            ply: number;
+            san: string;
+            uci: string;
+            fen_before: string;
+            fen_after: string;
         };
         GamePage: {
             items: components["schemas"]["Game"][];
@@ -614,6 +622,12 @@ export interface components {
             duration_ms?: number | null;
             /** Format: date-time */
             attempted_at: string;
+            /** @enum {string} */
+            status?: "incorrect" | "in_progress" | "correct" | "gave_up";
+            engine_reply?: string;
+            solution_json?: {
+                [key: string]: unknown;
+            };
         };
         Profile: {
             /** Format: uuid */
@@ -1268,6 +1282,7 @@ export interface operations {
                     submitted_moves: string[];
                     hints_used?: number;
                     duration_ms?: number;
+                    give_up?: boolean;
                 };
             };
         };

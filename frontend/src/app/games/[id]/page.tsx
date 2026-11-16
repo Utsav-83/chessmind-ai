@@ -1,0 +1,295 @@
+"use client";
+import { Chessboard } from "react-chessboard";
+import { useParams } from "next/navigation";
+import { KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ApiError, api } from "../../../api/client";
+import type { components } from "../../../api/schema";
+import { AnalysisReport, LabelBadge } from "../../../components/analysis/AnalysisReport";
+import { EvalGraph } from "../../../components/analysis/EvalGraph";
+import { CoachPanel } from "../../../components/coach/CoachPanel";
+import { ExplanationPanel } from "../../../components/explanations/ExplanationPanel";
+
+type Game = components["schemas"]["Game"];
+type Job = components["schemas"]["Job"];
+type PositionAnalysis = components["schemas"]["PositionAnalysis"];
+
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+function bestMoveArrow(position: PositionAnalysis | undefined): [string, string, string] | undefined {
+  const uci = position?.best_move;
+  if (!uci || uci.length < 4) return undefined;
+  return [uci.slice(0, 2), uci.slice(2, 4), "#f59e0b"] as [string, string, string];
+}
+
+export default function GameDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = params.id;
+  const [game, setGame] = useState<Game | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [ply, setPly] = useState(0);
+
+  const [job, setJob] = useState<Job | null>(null);
+  const [jobError, setJobError] = useState("");
+  const [positions, setPositions] = useState<PositionAnalysis[]>([]);
+  const [reportReady, setReportReady] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [generateState, setGenerateState] = useState("");
+  const [generating, setGenerating] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api<Game>(`/api/v1/games/${id}`)
+      .then((value) => {
+        if (!active) return;
+        setGame(value);
+        setPly(value.moves?.length ?? 0);
+        setError("");
+      })
+      .catch((cause) => {
+        if (!active) return;
+        setError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : cause instanceof Error ? cause.message : "Game could not be loaded.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id]);
+
+  const loadReport = useCallback(async () => {
+    try {
+      const list = await api<PositionAnalysis[]>(`/api/v1/games/${id}/analysis`);
+      setPositions(list);
+      setReportReady(list.length > 0);
+      if (list.length > 0) {
+        const critical = list.find((item) => item.is_critical);
+        setPly(critical?.ply ?? list[list.length - 1].ply);
+      }
+    } catch {
+      setPositions([]);
+      setReportReady(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadReport();
+  }, [loadReport]);
+
+  useEffect(() => {
+    if (!job || job.status === "completed" || job.status === "failed" || job.status === "cancelled") return;
+    const timer = setInterval(() => {
+      api<Job>(`/api/v1/analysis-jobs/${job.id}`)
+        .then((next) => {
+          setJob(next);
+          if (next.status === "completed") void loadReport();
+          if (next.status === "failed") setJobError(next.error ?? "Analysis failed.");
+          if (next.status === "cancelled") setJobError("Analysis cancelled.");
+        })
+        .catch(() => setJobError("Job status could not be loaded."));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [job, loadReport]);
+
+  async function startAnalysis() {
+    setStarting(true);
+    setJobError("");
+    try {
+      const created = await api<Job>(`/api/v1/games/${id}/analysis`, { method: "POST", body: JSON.stringify({ depth: 16, multipv: 1 }) });
+      setJob(created);
+      setReportReady(false);
+    } catch (cause) {
+      setJobError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : "Analysis could not be started.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function generatePuzzles() {
+    if (generating) return;
+    setGenerating(true);
+    setGenerateState("");
+    try {
+      const created = await api<{ id: string; theme: string }>(`/api/v1/games/${id}/puzzles/generate`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setGenerateState(`Puzzle job accepted (${created.id.slice(0, 8)}…, theme ${created.theme}).`);
+    } catch (cause) {
+      setGenerateState(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : "Generate failed.");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function retryAnalysis() {
+    if (!job) return startAnalysis();
+    setJobError("");
+    try {
+      const retried = await api<Job>(`/api/v1/analysis-jobs/${job.id}/retry`, { method: "POST" });
+      setJob(retried);
+    } catch (cause) {
+      setJobError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : "Retry failed.");
+    }
+  }
+
+  const moves = useMemo(() => game?.moves ?? [], [game]);
+  const fen = useMemo(() => {
+    if (moves.length === 0) return START_FEN;
+    if (ply <= 0) return moves[0].fen_before;
+    return moves[Math.min(ply, moves.length) - 1].fen_after;
+  }, [moves, ply]);
+
+  const selectedPosition = useMemo(
+    () => positions.find((item) => item.ply === ply),
+    [positions, ply],
+  );
+  const arrow = reportReady ? bestMoveArrow(selectedPosition) : undefined;
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (moves.length === 0) return;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setPly((value) => Math.max(0, value - 1));
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setPly((value) => Math.min(moves.length, value + 1));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setPly(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setPly(moves.length);
+    }
+  }
+
+  if (loading) return <p role="status" className="animate-pulse text-slate-600">Loading game…</p>;
+  if (error) return <p role="alert" className="text-red-700" data-testid="game-error">{error}</p>;
+  if (!game) return <p role="alert" className="text-red-700">Game not found.</p>;
+
+  const running = job?.status === "queued" || job?.status === "running";
+
+  return (
+    <>
+      <h1 className="text-3xl font-bold">{game.players.white} vs {game.players.black}</h1>
+      <p className="mt-2 text-slate-600">
+        {game.event ?? "Uploaded game"}
+        {game.result ? ` · ${game.result}` : ""}
+        {game.played_at ? ` · ${game.played_at}` : ""}
+      </p>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        {!reportReady && !running && (
+          <button
+            type="button"
+            className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-300 disabled:opacity-60"
+            data-testid="start-analysis"
+            disabled={starting}
+            onClick={() => void startAnalysis()}
+          >
+            {starting ? "Starting…" : "Start analysis"}
+          </button>
+        )}
+        {running && (
+          <div className="flex items-center gap-2" data-testid="analysis-progress" role="status">
+            <progress max={1} value={job?.progress ?? 0} className="h-2 w-40" />
+            <span className="text-sm text-slate-600">{Math.round((job?.progress ?? 0) * 100)}%</span>
+          </div>
+        )}
+        {jobError && (
+          <div className="flex items-center gap-3" data-testid="analysis-failure">
+            <p role="alert" className="text-sm text-red-700">{jobError}</p>
+            <button
+              type="button"
+              className="rounded border border-red-300 px-3 py-1 text-sm text-red-800 hover:bg-red-50"
+              data-testid="retry-analysis"
+              onClick={() => void retryAnalysis()}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {reportReady && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className="rounded-lg border border-emerald-400 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-60"
+              data-testid="generate-puzzles"
+              disabled={generating}
+              onClick={() => void generatePuzzles()}
+            >
+              {generating ? "Generating…" : "Generate puzzles from this game"}
+            </button>
+            {generateState && (
+              <p className="text-sm text-slate-700" data-testid="generate-puzzles-status" role="status">
+                {generateState}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div
+        className="mt-8 flex flex-col gap-6 md:flex-row"
+        data-testid="replay-controls"
+        tabIndex={0}
+        role="group"
+        aria-label="Game replay. Use Left and Right arrow keys to step plies, Home and End to jump."
+        onKeyDown={onKeyDown}
+      >
+        <div className="w-full md:w-1/2">
+          <div data-testid="board-fen" data-fen={fen} className="sr-only">{fen}</div>
+          <div aria-label="Chessboard" role="img" className="max-w-[min(100%,480px)]">
+            <Chessboard
+              id="replay-board"
+              position={fen}
+              arePiecesDraggable={false}
+              boardWidth={480}
+              animationDuration={150}
+              customArrows={(arrow ? [arrow] : []) as unknown as []}
+            />
+          </div>
+          <p className="mt-3 text-sm text-slate-600">
+            Ply {ply} of {moves.length}
+            <span className="sr-only">, FEN {fen}</span>
+          </p>
+        </div>
+
+        <div className="w-full md:w-1/2">
+          <h2 className="text-lg font-semibold">Moves</h2>
+          {moves.length === 0 && <p className="mt-3 text-slate-600">No moves in this game.</p>}
+          <ol className="mt-3 grid max-h-[480px] gap-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3" aria-label="Move list">
+            {moves.map((move) => {
+              const position = positions.find((item) => item.ply === move.ply);
+              return (
+                <li key={move.ply} className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    className={`w-full rounded px-2 py-1 text-left text-sm focus-visible:outline-2 focus-visible:outline-blue-700 ${ply === move.ply ? "bg-blue-100 font-semibold text-blue-900" : "text-slate-700 hover:bg-slate-100"}`}
+                    aria-current={ply === move.ply ? "true" : undefined}
+                    data-ply={move.ply}
+                    onClick={() => setPly(move.ply)}
+                  >
+                    <span className={`mr-2 ${ply === move.ply ? "text-blue-800" : "text-slate-600"}`}>{move.ply}.</span>
+                    {move.san}
+                  </button>
+                  {position && <LabelBadge label={position.label} />}
+                </li>
+              );
+            })}
+          </ol>
+          <p className="mt-3 text-xs text-slate-600">Focus this area and use ← → to step, Home / End to jump.</p>
+        </div>
+      </div>
+
+      {reportReady && positions.length > 0 && (
+        <div className="mt-8 grid gap-6">
+          <EvalGraph positions={positions} selectedPly={ply} onSelectPly={setPly} />
+          <AnalysisReport positions={positions} job={job} selectedPly={ply} onSelectPly={setPly} />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <ExplanationPanel gameId={id} positions={positions} selectedPly={ply} onSelectPly={setPly} />
+            <CoachPanel gameId={id} positions={positions} onSelectPly={setPly} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -3,11 +3,23 @@ test("FR-08 navigation visits every primary section", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
+  const logout = page.getByRole("button", { name: "Log out" });
+  const signIn = page.getByRole("heading", { name: "Sign in" });
+  await expect(logout.or(signIn)).toBeVisible();
+  if (await signIn.isVisible().catch(() => false)) {
+    await page.getByRole("link", { name: "Create one" }).click();
+    const stamp = Date.now();
+    await page.getByLabel("Email").fill(`nav-${stamp}@example.test`);
+    await page.getByLabel("Password").fill("password123");
+    await page.getByLabel("Display name").fill("Nav");
+    await page.getByRole("button", { name: "Register" }).click();
+    await expect(page.getByRole("heading", { name: "Play. Learn. Improve." })).toBeVisible();
+  }
   if (process.env.NEXT_PUBLIC_MOCK_DOMAINS === "") await expect(page.getByText("MOCK DATA:")).toHaveCount(0);
   else await expect(page.getByText("MOCK DATA:")).toBeVisible();
   for (const [label, heading] of [["Games", "Games"], ["Puzzles", "Puzzles"], ["Learning", "Learning"], ["Dashboard", "Play. Learn. Improve."]] as const) {
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: label }).click();
-    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
   expect(errors).toEqual([]);
 });

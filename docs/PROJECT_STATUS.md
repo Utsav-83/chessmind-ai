@@ -185,7 +185,7 @@ Verify commands assume the Makefile targets the prompts created (`make lint`, `m
 | P2.5 | Best-move arrow and PV in SAN (FR-04) | board component | e2e or component test |
 | P2.6 | Summary card and engine footer with name, version, depth, config snapshot (FR-08, NFR-09) | report page | e2e asserts footer fields |
 | P2.7 | Hand-written realistic mock results for the two fixture games, including 1. f3 e5 2. g4 Qh4# with 2. g4 a blunder | mock analysis data | `rg -n "Qh4" frontend/src/mocks`; e2e |
-| P2.8 | `analysis.spec.ts` passes and is mode-agnostic | `frontend/e2e/analysis.spec.ts` | `make e2e-mock` |
+| P2.8 | `analysis.spec.ts` passes; the failure-then-retry case is mock-driven (`[Analysis-Fail]` PGN header, ignored by a real backend) until a real-backend failure path exists, the other cases are mode-agnostic | `frontend/e2e/analysis.spec.ts` | `make e2e-mock` |
 
 ## Prompt 3: Explanation panel and coach UI (mock)
 
