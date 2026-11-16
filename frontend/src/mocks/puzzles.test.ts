@@ -4,7 +4,7 @@ import { debugCatalog, hintsUsed, nextPuzzle, puzzleHint, stripSolution, submitA
 describe("puzzle mock", () => {
   it("never returns solution_json on /next", () => {
     const puzzle = nextPuzzle(0);
-    expect(puzzle.solution_json).toBeUndefined();
+    expect("solution_json" in puzzle).toBe(false);
     expect(JSON.stringify(puzzle)).not.toContain("solver_moves");
   });
 
@@ -63,6 +63,6 @@ describe("puzzle mock", () => {
 
   it("stripSolution removes solution_json", () => {
     const puzzle = nextPuzzle();
-    expect(stripSolution({ ...puzzle, solution_json: { solver_moves: ["a1a8"] } }).solution_json).toBeUndefined();
+    expect("solution_json" in stripSolution({ ...puzzle, solution_json: { solver_moves: ["a1a8"] } })).toBe(false);
   });
 });

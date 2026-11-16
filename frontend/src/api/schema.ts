@@ -581,7 +581,29 @@ export interface components {
             model_name: string;
             prompt_version: string;
             explanation_json: {
-                [key: string]: unknown;
+                engine_facts: {
+                    played_move: string | null;
+                    best_move: string | null;
+                    pv: string[];
+                    eval_before: string;
+                    eval_after: string;
+                    eval_loss: number | null;
+                    label: string;
+                    ply: number;
+                };
+                coaching: {
+                    summary: string;
+                    error?: string;
+                    retryable?: boolean;
+                    retry?: boolean;
+                    reason_played_move_is_weak?: string;
+                    best_move_idea?: string;
+                    concept?: string;
+                    pv_explanation?: string;
+                    confidence?: string;
+                    caveats?: string;
+                    is_template?: boolean;
+                };
             };
             validation_status: string;
         };
@@ -604,9 +626,6 @@ export interface components {
             theme: string;
             /** @enum {string} */
             difficulty: "easy" | "medium" | "hard";
-            solution_json?: {
-                [key: string]: unknown;
-            };
             verification_status: string;
             /** @constant */
             mock: true;
@@ -626,7 +645,10 @@ export interface components {
             status?: "incorrect" | "in_progress" | "correct" | "gave_up";
             engine_reply?: string;
             solution_json?: {
-                [key: string]: unknown;
+                solver_moves: string[];
+                engine_replies: {
+                    [key: string]: string;
+                };
             };
         };
         Profile: {
@@ -765,6 +787,7 @@ export interface components {
             content: {
                 "application/json": {
                     answer: string;
+                    insufficient_evidence: boolean;
                     references?: string[];
                     /** @constant */
                     mock: true;

@@ -44,12 +44,12 @@ export function CoachPanel({
     setMessages((prev) => [...prev, { role: "user", answer: message, references: [], insufficient: false }]);
     setQuestion("");
     try {
-      const reply = await api<{ answer: string; references?: string[] }>(`/api/v1/coach/chat`, {
+      const reply = await api<{ answer: string; insufficient_evidence: boolean; references?: string[] }>(`/api/v1/coach/chat`, {
         method: "POST",
         body: JSON.stringify({ game_id: gameId, message }),
       });
       const references = reply.references ?? [];
-      const insufficient = reply.answer.startsWith(INSUFFICIENT_PREFIX);
+      const insufficient = reply.insufficient_evidence || reply.answer.startsWith(INSUFFICIENT_PREFIX);
       setMessages((prev) => [...prev, { role: "coach", answer: reply.answer, references, insufficient }]);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Coach could not answer.");

@@ -32,7 +32,6 @@ function entry(
       side_to_move,
       theme,
       difficulty,
-      solution_json: undefined,
       verification_status,
       mock: true,
     },
@@ -75,7 +74,7 @@ const published = catalog.filter((item) => item.puzzle.verification_status === "
 
 const hintCounts = new Map<string, number>();
 
-export function stripSolution(puzzle: Puzzle): Puzzle {
+export function stripSolution(puzzle: Puzzle & { solution_json?: unknown }): Puzzle {
   const rest = { ...puzzle };
   delete rest.solution_json;
   return rest;

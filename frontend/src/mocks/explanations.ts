@@ -4,7 +4,7 @@ import { hasCompletedAnalysis, positionsForGame } from "./analysis";
 type Game = components["schemas"]["Game"];
 type PositionAnalysis = components["schemas"]["PositionAnalysis"];
 export type Explanation = components["schemas"]["Explanation"];
-export type CoachReply = { answer: string; references?: string[]; mock: true };
+export type CoachReply = { answer: string; insufficient_evidence: boolean; references?: string[]; mock: true };
 
 const STATUS_BY_PLY = ["valid", "regenerated", "failed", "fallback"] as const;
 
@@ -25,7 +25,7 @@ function formatEval(value: components["schemas"]["Evaluation"]): string {
   return `${((value.cp ?? 0) / 100).toFixed(2)}`;
 }
 
-function coachingFor(position: PositionAnalysis, status: string): Record<string, unknown> {
+function coachingFor(position: PositionAnalysis, status: string): Explanation["explanation_json"]["coaching"] {
   const played = position.played_move ?? "?";
   const best = position.best_move ?? "?";
   const pv = (position.pv ?? []).join(" ");
@@ -77,12 +77,12 @@ function buildExplanation(position: PositionAnalysis, gameId: string): StoredExp
     prompt_version: status === "fallback" ? "template-v1" : "mock-v1",
     explanation_json: {
       engine_facts: {
-        played_move: position.played_move,
-        best_move: position.best_move,
+        played_move: position.played_move ?? null,
+        best_move: position.best_move ?? null,
         pv: position.pv ?? [],
         eval_before: formatEval(position.eval_before),
         eval_after: formatEval(position.eval_after),
-        eval_loss: position.eval_loss,
+        eval_loss: position.eval_loss ?? null,
         label: position.label,
         ply: position.ply,
       },
@@ -153,6 +153,7 @@ export function coachReply(gameId: string, message: string): CoachReply {
   if (OUT_OF_SCOPE.test(trimmed)) {
     return {
       answer: `${INSUFFICIENT_PREFIX} the question is outside this game's verified analysis. Missing: move-by-move engine context, a named ply, and a coaching theme from this position. Ask about a move you played, a better idea, or why a label was applied.`,
+      insufficient_evidence: true,
       references: [],
       mock: true,
     };
@@ -162,6 +163,7 @@ export function coachReply(gameId: string, message: string): CoachReply {
   if (forGame.length === 0) {
     return {
       answer: `${INSUFFICIENT_PREFIX} analysis for this game has not completed. Missing: engine labels, best moves, and evaluation changes. Run analysis first, then ask again.`,
+      insufficient_evidence: true,
       references: [],
       mock: true,
     };
@@ -174,6 +176,7 @@ export function coachReply(gameId: string, message: string): CoachReply {
   const facts = (pick.explanation_json.engine_facts ?? {}) as Record<string, unknown>;
   return {
     answer: `From this game's packet: ply ${pick.ply} played ${String(facts.played_move ?? "?")} and the engine preferred ${String(facts.best_move ?? "?")} (PV ${(Array.isArray(facts.pv) ? facts.pv : []).join(" ")}). Focus on that idea before expanding to other openings.`,
+    insufficient_evidence: false,
     references: [String(pick.ply)],
     mock: true,
   };
