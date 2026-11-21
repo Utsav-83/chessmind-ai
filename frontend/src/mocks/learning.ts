@@ -1,0 +1,137 @@
+import type { components } from "../api/schema";
+
+export type Profile = components["schemas"]["Profile"];
+export type Recommendation = components["schemas"]["Recommendation"];
+
+// Mock learning profile data
+// Following D11: only user's own side counts, games without user_color excluded
+// Recency weight = 0.5^(age_days/30), confidence = n/(n+5)
+// Recommend only if n >= 3
+
+const MOCK_THEME_STATS = {
+  hanging_piece: {
+    count: 4,
+    confidence: 0.444, // 4/(4+5) = 0.444
+    last_seen: "2026-10-15",
+    accuracy_by_month: {
+      "2026-08": 0.25,
+      "2026-09": 0.50,
+      "2026-10": 0.75,
+    },
+    puzzle_attempts: 8,
+    puzzle_correct: 5,
+  },
+  fork: {
+    count: 2,
+    confidence: 0.286, // 2/(2+5) = 0.286
+    last_seen: "2026-09-20",
+    accuracy_by_month: {
+      "2026-09": 0.50,
+    },
+    puzzle_attempts: 4,
+    puzzle_correct: 2,
+  },
+  pin: {
+    count: 3,
+    confidence: 0.375, // 3/(3+5) = 0.375
+    last_seen: "2026-10-05",
+    accuracy_by_month: {
+      "2026-09": 0.33,
+      "2026-10": 0.67,
+    },
+    puzzle_attempts: 6,
+    puzzle_correct: 3,
+  },
+  back_rank_mate: {
+    count: 1,
+    confidence: 0.167, // 1/(1+5) = 0.167
+    last_seen: "2026-08-10",
+    accuracy_by_month: {
+      "2026-08": 0.0,
+    },
+    puzzle_attempts: 2,
+    puzzle_correct: 0,
+  },
+  endgame: {
+    count: 0,
+    confidence: 0,
+    last_seen: null,
+    accuracy_by_month: {},
+    puzzle_attempts: 0,
+    puzzle_correct: 0,
+  },
+};
+
+const MOCK_CONFIDENCE = {
+  hanging_piece: 0.444,
+  fork: 0.286,
+  pin: 0.375,
+  back_rank_mate: 0.167,
+  endgame: 0,
+};
+
+const MOCK_RECOMMENDATIONS: Recommendation[] = [
+  {
+    id: "r1111111-1111-4111-8111-111111111111",
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    puzzle_id: "55555555-5555-4555-8555-000000000001",
+    theme: "hanging_piece",
+    reason: "You missed 4 hanging pieces in your last 10 games. Practice spawning unprotected pieces.",
+    priority: 1,
+    status: "pending",
+  },
+  {
+    id: "r2222222-2222-4222-8222-222222222222",
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    puzzle_id: "55555555-5555-4555-8555-000000000002",
+    theme: "pin",
+    reason: "3 pin opportunities missed. Confidence is moderate (38%).",
+    priority: 2,
+    status: "pending",
+  },
+  {
+    id: "r3333333-3333-4333-8333-333333333333",
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    puzzle_id: null,
+    theme: "fork",
+    reason: "Only 2 forks found (confidence 29%). More games needed for reliable recommendation.",
+    priority: 3,
+    status: "pending",
+  },
+];
+
+const EMPTY_RECOMMENDATIONS: Recommendation[] = [];
+
+const EMPTY_PROFILE: Profile = {
+  user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  theme_stats_json: {},
+  confidence_json: {},
+  updated_at: new Date().toISOString(),
+  recommendations: [],
+};
+
+const mockProfile: Profile = {
+  user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  theme_stats_json: MOCK_THEME_STATS,
+  confidence_json: MOCK_CONFIDENCE,
+  updated_at: new Date().toISOString(),
+  recommendations: MOCK_RECOMMENDATIONS as unknown as Profile["recommendations"],
+};
+
+let useEmptyProfile = false;
+
+export function getLearningProfile(): Profile {
+  return useEmptyProfile ? EMPTY_PROFILE : mockProfile;
+}
+
+export function getLearningRecommendations(): Recommendation[] {
+  return useEmptyProfile ? EMPTY_RECOMMENDATIONS : MOCK_RECOMMENDATIONS;
+}
+
+export function setEmptyProfile(empty: boolean) {
+  useEmptyProfile = empty;
+}
+
+export function isEmptyProfile(): boolean {
+  return useEmptyProfile;
+}

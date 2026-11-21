@@ -1,0 +1,19 @@
+[Event "Game A"]
+[Site "Test"]
+[Date "2023.01.01"]
+[Round "1"]
+[White "Player1"]
+[Black "Player2"]
+[Result "1-0"]
+
+1. e4 1-0
+
+[Event "Game B"]
+[Site "Test"]
+[Date "2023.01.01"]
+[Round "1"]
+[White "Player3"]
+[Black "Player4"]
+[Result "0-1"]
+
+1. d4 0-1

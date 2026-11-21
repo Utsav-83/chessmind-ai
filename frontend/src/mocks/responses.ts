@@ -5,6 +5,11 @@ const fixtureExplanationJson = {
   coaching: { summary: "Mock explanation: e4 controls the center.", caveats: "Grounded in the engine packet for this ply only." },
 };
 
+// UserExport items carry exactly the export_user_data fields (no user_id,
+// source_url, moves or mock flag).
+const exportGame = (({ id, source_type, source_name, players, event, played_at, round, result, user_color, pgn_text, created_at }: (typeof games)[number]) =>
+  ({ id, source_type, source_name, players, event, played_at, round, result, user_color, pgn_text, created_at }))(games[0]);
+
 export const mockResponses: { schema: string; value: unknown }[] = [
   { schema: "Health", value: { status: "ok", database: "mock", worker_heartbeat_age_seconds: 3 } },
   { schema: "Me", value: { user } },
@@ -20,5 +25,11 @@ export const mockResponses: { schema: string; value: unknown }[] = [
   { schema: "Hint", value: { hint: "MOCK hint: capture the undefended queen with your rook." } },
   { schema: "Attempt", value: { id: "88888888-8888-4888-8888-888888888888", puzzle_id: puzzle.id, submitted_moves: ["a6b6"], is_correct: true, hints_used: 0, duration_ms: 12000, attempted_at: "2026-11-11T08:00:00Z" } },
   { schema: "Profile", value: profile },
-  { schema: "RecommendationList", value: [] }
+  { schema: "RecommendationList", value: [] },
+  { schema: "UserExport", value: {
+    user,
+    games: [exportGame],
+    analyses: [{ id: "99999999-9999-4999-8999-999999999999", game_id: games[0].id, status: "completed", job_type: "analysis", settings_json: { depth: 16 }, engine_name: "MOCK Stockfish fixture", engine_version: "mock-v1", depth: 16, created_at: "2026-11-11T08:00:00Z" }],
+    puzzle_attempts: [{ id: "88888888-8888-4888-8888-888888888889", puzzle_id: puzzle.id, submitted_moves: ["a6b6"], is_correct: true, hints_used: 0, duration_ms: 12000, status: "correct", attempted_at: "2026-11-11T08:00:00Z" }],
+  } },
 ];

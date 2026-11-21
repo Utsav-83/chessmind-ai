@@ -1,0 +1,9 @@
+[Event "Illegal Move"]
+[Site "Test"]
+[Date "2023.01.01"]
+[Round "1"]
+[White "Player1"]
+[Black "Player2"]
+[Result "*"]
+
+1. e4 e5 2. Ke3

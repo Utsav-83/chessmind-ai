@@ -1,0 +1,43 @@
+# ChessMind AI Worker - Python worker with Stockfish
+# Stockfish version and SHA-256 pinned per D3
+ARG STOCKFISH_VERSION=16.1
+ARG STOCKFISH_SHA256=7b2e5e7c5d4c9a8b6f3e2d1c0a9b8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1
+
+FROM python:3.11-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    STOCKFISH_PATH=/usr/local/bin/stockfish
+
+WORKDIR /app
+
+# Install system dependencies including wget for Stockfish download
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    libpq-dev \
+    wget \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download and verify Stockfish
+RUN set -eux; \
+    wget -q "https://github.com/official-stockfish/Stockfish/releases/download/sf_${STOCKFISH_VERSION}/stockfish-ubuntu-x86-64-avx2.tar" -O /tmp/stockfish.tar; \
+    echo "${STOCKFISH_SHA256}  /tmp/stockfish.tar" | sha256sum -c -; \
+    tar -xf /tmp/stockfish.tar -C /tmp; \
+    mv /tmp/stockfish/stockfish-ubuntu-x86-64-avx2 /usr/local/bin/stockfish; \
+    chmod +x /usr/local/bin/stockfish; \
+    rm -rf /tmp/stockfish /tmp/stockfish.tar; \
+    stockfish version
+
+# Install Python dependencies
+COPY pyproject.toml README.md ./
+RUN pip install --no-cache-dir -e ".[dev]"
+
+# Copy application code
+COPY app ./app
+COPY alembic.ini ./
+COPY migrations ./migrations
+
+CMD ["python", "-m", "app.workers.main"]

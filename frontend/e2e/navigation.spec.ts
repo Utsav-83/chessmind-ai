@@ -8,8 +8,9 @@ test("FR-08 navigation visits every primary section", async ({ page }) => {
   await expect(logout.or(signIn)).toBeVisible();
   if (await signIn.isVisible().catch(() => false)) {
     await page.getByRole("link", { name: "Create one" }).click();
+    await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
     const stamp = Date.now();
-    await page.getByLabel("Email").fill(`nav-${stamp}@example.test`);
+    await page.getByLabel("Email").fill(`nav-${stamp}@example.com`);
     await page.getByLabel("Password").fill("password123");
     await page.getByLabel("Display name").fill("Nav");
     await page.getByRole("button", { name: "Register" }).click();

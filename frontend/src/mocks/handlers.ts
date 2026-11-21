@@ -1,7 +1,7 @@
 import { http, HttpResponse, passthrough } from "msw";
 import { mockedDomains } from "./config";
 import type { components } from "../api/schema";
-import { games, profile, user } from "./fixtures";
+import { games, user } from "./fixtures";
 import {
   cancelAnalysisJob,
   hasCompletedAnalysis,
@@ -14,17 +14,31 @@ import {
 import { coachReply, explanationGameId, explanationsForGame, retryExplanationById } from "./explanations";
 import { generatedPuzzleForGame, nextPuzzleSequential, puzzleHint, submitAttempt } from "./puzzles";
 import { MockPgnError, assertPgnSize, decodeUtf8, extractMoves, gameMetadata, validateMockPgn } from "./pgn-rules";
+import { searchHistoricalGames, getCandidateById, isSourceUnavailable } from "./historical";
+import { getLearningProfile, getLearningRecommendations } from "./learning";
 
-const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const json = (value: Parameters<typeof HttpResponse.json>[0], status = 200) => HttpResponse.json(value, { status });
 
 let mockSessionUser: components["schemas"]["User"] | null = user;
 let uploadedGames: components["schemas"]["Game"][] = [];
+// Register/login parity with the real backend (approved contract request
+// 2026-11-18): duplicate register -> 409, bad login -> 401, 6th failed
+// login within the window -> 429. Reset on page reload, like a fresh DB.
+const registeredEmails = new Map<string, string>();
+const loginAttempts = new Map<string, number>();
+const LOGIN_MAX_ATTEMPTS = 5;
 
 function allGames(): components["schemas"]["Game"][] {
   const owner = mockSessionUser?.id;
   if (!owner) return [];
   return [...uploadedGames, ...games].filter((game) => game.user_id === owner);
+}
+
+// Export items are the backend's export_user_data shape: no user_id,
+// source_url, moves or mock flag (UserExport items are additionalProperties:false).
+function exportGame(game: components["schemas"]["Game"]) {
+  const { id, source_type, source_name, players, event, played_at, round, result, user_color, pgn_text, created_at } = game;
+  return { id, source_type, source_name, players, event, played_at, round, result, user_color, pgn_text, created_at };
 }
 
 function readInt(raw: string | null, fallback: number, min: number, max: number): number {
@@ -58,7 +72,9 @@ function domainFor(path: string): string {
   return "";
 }
 
-export const mockHandler = http.all(`${base}/api/v1/*`, async ({ request }) => {
+// Host-agnostic so mock mode works whether the page targets localhost:8000
+// (NEXT_PUBLIC_API_URL default) or 127.0.0.1:8000 (real-mode flip value).
+export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   const url = new URL(request.url);
   if (url.pathname.endsWith("/health")) return mockedDomains.length ? json({ status: "ok", database: "mock", worker_heartbeat_age_seconds: 3 }) : passthrough();
   if (!mockedDomains.includes(domainFor(url.pathname) as never)) return passthrough();
@@ -67,6 +83,17 @@ export const mockHandler = http.all(`${base}/api/v1/*`, async ({ request }) => {
     const body = await request.json() as { email?: string; password?: string; display_name?: string };
     if (!body.email || !body.email.includes("@")) return errorJson("INVALID_EMAIL", "Enter a valid email address.", 422);
     if (!body.password || body.password.length < 8) return errorJson("INVALID_CREDENTIALS", "Password must contain at least 8 characters.", 422);
+    const email = body.email.toLowerCase();
+    if (path.endsWith("/auth/register")) {
+      if (registeredEmails.has(email)) return errorJson("INVALID_EMAIL", "Email already registered", 409);
+      registeredEmails.set(email, body.password);
+    } else {
+      const attempts = loginAttempts.get(email) ?? 0;
+      if (attempts >= LOGIN_MAX_ATTEMPTS) return errorJson("INVALID_CREDENTIALS", "Too many login attempts. Please try again later.", 429);
+      loginAttempts.set(email, attempts + 1);
+      if (registeredEmails.get(email) !== body.password) return errorJson("INVALID_CREDENTIALS", "Invalid email or password", 401);
+      loginAttempts.delete(email);
+    }
     mockSessionUser = { ...user, id: crypto.randomUUID(), email: body.email, display_name: body.display_name ?? user.display_name };
     return json({ user: mockSessionUser }, path.endsWith("register") ? 201 : 200);
   }
@@ -76,7 +103,9 @@ export const mockHandler = http.all(`${base}/api/v1/*`, async ({ request }) => {
   }
   if (!mockSessionUser) return errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
   if (path.endsWith("/users/me") && request.method === "DELETE") { mockSessionUser = null; return new HttpResponse(null, { status: 204 }); }
-  if (path.endsWith("/users/me/export") && request.method === "GET") return json({ user: mockSessionUser, games: allGames() });
+  if (path.endsWith("/users/me/export") && request.method === "GET") {
+    return json({ user: mockSessionUser, games: allGames().map(exportGame), analyses: [], puzzle_attempts: [] });
+  }
   if (path.endsWith("/users/me/export") && request.method === "DELETE") return new HttpResponse(null, { status: 204 });
   if (path.endsWith("/games") && request.method === "GET") {
     const all = allGames();
@@ -172,12 +201,71 @@ export const mockHandler = http.all(`${base}/api/v1/*`, async ({ request }) => {
     if (body.game_id && !allGames().some((item) => item.id === body.game_id)) return errorJson("NOT_FOUND", "Game not found.", 404);
     return json(coachReply(body.game_id ?? "", body.message));
   }
-  if (path.endsWith("/historical-games/search")) return json([{ id: "77777777-7777-4777-8777-777777777777", source_name: "MOCK fixture dataset", source_ref: "mock:city-open-2026", white: "Leah Chen", black: "Sam Rivera", event: "City Open", played_at: "2026-10-19", round: "5", result: "1/2-1/2", pgn_ref: "mock:city-open-2026" }]);
-  if (/\/historical-games\/[^/]+\/import$/.test(path)) {
+  // Historical games search
+  if (path.endsWith("/historical-games/search") && request.method === "POST") {
+    if (isSourceUnavailable()) {
+      return errorJson("SOURCE_UNAVAILABLE", "Historical source is currently unavailable. Please upload a PGN instead.", 503);
+    }
+    const body = await request.json() as {
+      white: string;
+      black: string;
+      event?: string;
+      year?: number;
+      played_at?: string;
+      round?: string;
+      result?: string;
+      color?: "white" | "black";
+    };
+    if (!body.white || !body.black) {
+      return errorJson("INVALID_REQUEST", "white and black player names are required.", 422);
+    }
+    const { white, black, ...filters } = body;
+    const results = searchHistoricalGames(white, black, filters);
+    return json(results);
+  }
+  // Historical game import
+  const importMatch = path.match(/\/historical-games\/([^/]+)\/import$/);
+  if (importMatch && request.method === "POST") {
+    if (isSourceUnavailable()) {
+      return errorJson("SOURCE_UNAVAILABLE", "Historical source is currently unavailable. Please upload a PGN instead.", 503);
+    }
+    const candidateId = importMatch[1];
+    const candidate = getCandidateById(candidateId);
+    if (!candidate) {
+      return errorJson("NOT_FOUND", "Historical game candidate not found.", 404);
+    }
+    // Create mock imported game directly to avoid module caching issues
+    const dateStr = candidate.played_at ? candidate.played_at.replace(/-/g, ".") : "2026.01.01";
+    const pgnText = `[Event "${candidate.event ?? "Historical Game"}"]
+[Site "MOCK"]
+[Date "${dateStr}"]
+[Round "${candidate.round ?? "1"}"]
+[White "${candidate.white}"]
+[Black "${candidate.black}"]
+[Result "${candidate.result ?? "*"}"]
+
+1. e4 e5 *`;
+    let moves: ReturnType<typeof extractMoves> = [];
+    try {
+      validateMockPgn(pgnText);
+      moves = extractMoves(pgnText);
+    } catch {
+      moves = [];
+    }
     const imported: components["schemas"]["Game"] = {
-      ...games[1],
       id: crypto.randomUUID(),
       user_id: mockSessionUser.id,
+      source_type: "historical",
+      source_name: candidate.source_name,
+      source_url: null,
+      players: { white: candidate.white, black: candidate.black },
+      event: candidate.event,
+      played_at: candidate.played_at,
+      round: candidate.round,
+      result: candidate.result,
+      user_color: "unknown",
+      pgn_text: pgnText,
+      moves,
       created_at: new Date().toISOString(),
     };
     uploadedGames = [imported, ...uploadedGames];
@@ -203,8 +291,8 @@ export const mockHandler = http.all(`${base}/api/v1/*`, async ({ request }) => {
     const result = submitAttempt(attemptMatch[1], body);
     return result ? json(result.attempt, 201) : errorJson("NOT_FOUND", "Puzzle not found.", 404);
   }
-  if (path.endsWith("/learning/profile")) return json(profile);
-  if (path.endsWith("/learning/recommendations")) return json([]);
+  if (path.endsWith("/learning/profile")) return json(getLearningProfile());
+  if (path.endsWith("/learning/recommendations")) return json(getLearningRecommendations());
   const game = path.match(/\/games\/([^/]+)$/);
   if (game) {
     const found = allGames().find((item) => item.id === game[1]);

@@ -14,7 +14,7 @@ async function registerFresh(page: import("@playwright/test").Page) {
   await page.getByRole("link", { name: "Create one" }).click();
   await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
   const stamp = Date.now();
-  await page.getByLabel("Email").fill(`puzzler-${stamp}@example.test`);
+  await page.getByLabel("Email").fill(`puzzler-${stamp}@example.com`);
   await page.getByLabel("Password").fill("password123");
   await page.getByLabel("Display name").fill("Puzzler");
   await page.getByRole("button", { name: "Register" }).click();

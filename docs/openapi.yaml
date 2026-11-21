@@ -34,6 +34,8 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/AuthInput'}
       responses:
         '201': {$ref: '#/components/responses/Me'}
+        '409': {description: "Email already registered (code INVALID_EMAIL)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {description: "Validation error (code INVALID_EMAIL for a bad email, INVALID_CREDENTIALS for a password shorter than 8 characters)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/auth/login:
     post:
@@ -43,6 +45,9 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/AuthInput'}
       responses:
         '200': {$ref: '#/components/responses/Me'}
+        '401': {description: "Invalid email or password (code INVALID_CREDENTIALS)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {description: "Validation error (code INVALID_EMAIL for a bad email, INVALID_CREDENTIALS for a password shorter than 8 characters)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {description: "Too many login attempts. Please try again later. (code INVALID_CREDENTIALS)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/auth/logout:
     post:
@@ -51,6 +56,7 @@ paths:
       summary: "Sign out current user"
       responses:
         '204': {description: Signed out}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/auth/me:
     get:
@@ -59,6 +65,7 @@ paths:
       summary: "Get current authenticated user"
       responses:
         '200': {$ref: '#/components/responses/Me'}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED, message \"Sign in is required.\")", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/users/me:
     delete:
@@ -67,6 +74,7 @@ paths:
       summary: "Delete current user account"
       responses:
         '204': {description: Account deleted}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/users/me/export:
     get:
@@ -74,7 +82,8 @@ paths:
       operationId: exportMe
       summary: "Export current user data"
       responses:
-        '200': {description: User data export, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+        '200': {description: "User data export (profile, games, analyses, puzzle attempts)", content: {application/json: {schema: {$ref: '#/components/schemas/UserExport'}}}}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
     delete:
       tags: [auth]
@@ -82,6 +91,7 @@ paths:
       summary: "Delete export request"
       responses:
         '204': {description: Export request removed}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/games:
     get:
@@ -118,6 +128,8 @@ paths:
       summary: "Get game details and moves"
       responses:
         '200': {$ref: '#/components/responses/Game'}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: "Game not found. (code NOT_FOUND)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/games/{id}/analysis:
     parameters: [{$ref: '#/components/parameters/Id'}]
@@ -307,6 +319,61 @@ components:
     Error: {type: object, required: [error], properties: {error: {type: object, required: [code, message, request_id], properties: {code: {type: string}, message: {type: string}, request_id: {type: string}}}}}
     PageMeta: {type: object, required: [page, page_size, total], properties: {page: {type: integer}, page_size: {type: integer}, total: {type: integer}}}
     User: {type: object, required: [id, email, created_at], properties: {id: {type: string, format: uuid}, email: {type: string, format: email}, display_name: {type: [string, 'null']}, created_at: {type: string, format: date-time}}}
+    UserExport:
+      type: object
+      required: [user, games, analyses, puzzle_attempts]
+      additionalProperties: false
+      properties:
+        user: {$ref: '#/components/schemas/User'}
+        games:
+          type: array
+          items:
+            type: object
+            required: [id, source_type, source_name, players, event, played_at, round, result, user_color, pgn_text, created_at]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              source_type: {type: string}
+              source_name: {type: [string, 'null']}
+              players: {type: object, additionalProperties: {type: string}}
+              event: {type: [string, 'null']}
+              played_at: {type: [string, 'null'], format: date}
+              round: {type: [string, 'null']}
+              result: {type: [string, 'null']}
+              user_color: {type: [string, 'null'], enum: [white, black, unknown, null]}
+              pgn_text: {type: string}
+              created_at: {type: string, format: date-time}
+        analyses:
+          type: array
+          items:
+            type: object
+            required: [id, game_id, status, job_type, settings_json, engine_name, engine_version, depth, created_at]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              game_id: {type: string, format: uuid}
+              status: {type: string, enum: [queued, running, completed, failed, cancelled]}
+              job_type: {type: string, enum: [analysis, explain, puzzle_verify]}
+              settings_json: {type: object, additionalProperties: true}
+              engine_name: {type: [string, 'null']}
+              engine_version: {type: [string, 'null']}
+              depth: {type: [integer, 'null']}
+              created_at: {type: string, format: date-time}
+        puzzle_attempts:
+          type: array
+          items:
+            type: object
+            required: [id, puzzle_id, submitted_moves, is_correct, hints_used, duration_ms, status, attempted_at]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              puzzle_id: {type: string, format: uuid}
+              submitted_moves: {type: array, items: {type: string}}
+              is_correct: {type: boolean}
+              hints_used: {type: integer}
+              duration_ms: {type: [integer, 'null']}
+              status: {type: string, enum: [incorrect, in_progress, correct, gave_up]}
+              attempted_at: {type: [string, 'null'], format: date-time}
     Game: {type: object, required: [id, source_type, players, pgn_text, created_at], properties: {id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, source_type: {type: string}, source_name: {type: [string, 'null']}, source_url: {type: [string, 'null']}, players: {type: object, additionalProperties: {type: string}}, event: {type: [string, 'null']}, played_at: {type: [string, 'null'], format: date}, round: {type: [string, 'null']}, result: {type: [string, 'null']}, user_color: {type: [string, 'null'], enum: [white, black, unknown, null]}, pgn_text: {type: string}, moves: {type: array, items: {$ref: '#/components/schemas/Move'}}, created_at: {type: string, format: date-time}}}
     Move: {type: object, required: [ply, san, uci, fen_before, fen_after], properties: {ply: {type: integer, minimum: 1}, san: {type: string}, uci: {type: string}, fen_before: {type: string}, fen_after: {type: string}}}
     GamePage: {type: object, required: [items, pagination], properties: {items: {type: array, items: {$ref: '#/components/schemas/Game'}}, pagination: {$ref: '#/components/schemas/PageMeta'}}}

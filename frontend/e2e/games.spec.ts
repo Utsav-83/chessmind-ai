@@ -18,7 +18,7 @@ async function registerFresh(page: import("@playwright/test").Page) {
   await page.getByRole("link", { name: "Create one" }).click();
   await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
   const stamp = Date.now();
-  await page.getByLabel("Email").fill(`player-${stamp}@example.test`);
+  await page.getByLabel("Email").fill(`player-${stamp}@example.com`);
   await page.getByLabel("Password").fill("password123");
   await page.getByLabel("Display name").fill("Tester");
   await page.getByRole("button", { name: "Register" }).click();
@@ -47,7 +47,7 @@ test("FR-01/FR-02/FR-03 register, upload, and step through all plies with FEN fr
 
   const gameId = new URL(page.url()).pathname.split("/").pop()!;
   const apiGame = await page.evaluate(async (gameIdArg) => {
-    const response = await fetch(`http://localhost:8000/api/v1/games/${gameIdArg}`, { credentials: "include" });
+    const response = await fetch(`http://127.0.0.1:8000/api/v1/games/${gameIdArg}`, { credentials: "include" });
     if (!response.ok) throw new Error(`status ${response.status}`);
     return response.json() as Promise<{ moves: { ply: number; fen_after: string }[] }>;
   }, gameId);

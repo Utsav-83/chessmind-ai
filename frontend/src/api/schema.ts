@@ -478,6 +478,60 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        UserExport: {
+            user: components["schemas"]["User"];
+            games: {
+                /** Format: uuid */
+                id: string;
+                source_type: string;
+                source_name: string | null;
+                players: {
+                    [key: string]: string;
+                };
+                event: string | null;
+                /** Format: date */
+                played_at: string | null;
+                round: string | null;
+                result: string | null;
+                /** @enum {string|null} */
+                user_color: "white" | "black" | "unknown" | null;
+                pgn_text: string;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            analyses: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                game_id: string;
+                /** @enum {string} */
+                status: "queued" | "running" | "completed" | "failed" | "cancelled";
+                /** @enum {string} */
+                job_type: "analysis" | "explain" | "puzzle_verify";
+                settings_json: {
+                    [key: string]: unknown;
+                };
+                engine_name: string | null;
+                engine_version: string | null;
+                depth: number | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            puzzle_attempts: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                puzzle_id: string;
+                submitted_moves: string[];
+                is_correct: boolean;
+                hints_used: number;
+                duration_ms: number | null;
+                /** @enum {string} */
+                status: "incorrect" | "in_progress" | "correct" | "gave_up";
+                /** Format: date-time */
+                attempted_at: string | null;
+            }[];
+        };
         Game: {
             /** Format: uuid */
             id: string;
@@ -897,6 +951,24 @@ export interface operations {
         requestBody: components["requestBodies"]["AuthInput"];
         responses: {
             201: components["responses"]["Me"];
+            /** @description Email already registered (code INVALID_EMAIL) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (code INVALID_EMAIL for a bad email, INVALID_CREDENTIALS for a password shorter than 8 characters) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };
@@ -910,6 +982,33 @@ export interface operations {
         requestBody: components["requestBodies"]["AuthInput"];
         responses: {
             200: components["responses"]["Me"];
+            /** @description Invalid email or password (code INVALID_CREDENTIALS) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (code INVALID_EMAIL for a bad email, INVALID_CREDENTIALS for a password shorter than 8 characters) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many login attempts. Please try again later. (code INVALID_CREDENTIALS) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };
@@ -929,6 +1028,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };
@@ -942,6 +1050,15 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Me"];
+            /** @description Not authenticated (code UNAUTHENTICATED, message "Sign in is required.") */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };
@@ -961,6 +1078,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };
@@ -973,15 +1099,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description User data export */
+            /** @description User data export (profile, games, analyses, puzzle attempts) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UserExport"];
+                };
+            };
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             default: components["responses"]["Error"];
@@ -1002,6 +1135,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             default: components["responses"]["Error"];
         };
@@ -1056,6 +1198,24 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Game"];
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Game not found. (code NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

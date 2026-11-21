@@ -13,3 +13,4 @@ tools/
 .env.local
 .env.real
 .wt/
+*.egg-info/

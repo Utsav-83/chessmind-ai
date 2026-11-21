@@ -5,6 +5,7 @@ import { ApiError, api } from "../api/client";
 import type { components } from "../api/schema";
 
 type Game = components["schemas"]["Game"];
+type Candidate = components["schemas"]["Candidate"];
 
 const cards = [
   ["Games", "/games", "Review games and engine analysis."],
@@ -22,6 +23,23 @@ export default function HomePage() {
   const [uploadedGame, setUploadedGame] = useState<Game | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Historical search state
+  const [searchWhite, setSearchWhite] = useState("");
+  const [searchBlack, setSearchBlack] = useState("");
+  const [searchEvent, setSearchEvent] = useState("");
+  const [searchYear, setSearchYear] = useState("");
+  const [searchRound, setSearchRound] = useState("");
+  const [searchResult, setSearchResult] = useState("");
+  const [searchColor, setSearchColor] = useState<"white" | "black" | "">("");
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [searchError, setSearchError] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [sourceUnavailable, setSourceUnavailable] = useState(false);
+  const [importedGame, setImportedGame] = useState<Game | null>(null);
 
   const loadGames = useCallback(() => {
     api<components["schemas"]["GamePage"]>("/api/v1/games")
@@ -61,6 +79,70 @@ export default function HomePage() {
     setDragActive(false);
     const dropped = event.dataTransfer.files?.[0];
     if (dropped) setFile(dropped);
+  }
+
+  async function onHistoricalSearch(event: FormEvent) {
+    event.preventDefault();
+    setSearchError("");
+    setCandidates([]);
+    setSelectedCandidate(null);
+    setImportError("");
+    setSourceUnavailable(false);
+
+    if (!searchWhite.trim() || !searchBlack.trim()) {
+      setSearchError("Both White and Black player names are required.");
+      return;
+    }
+
+    setSearching(true);
+    try {
+      const response = await api<Candidate[]>("/api/v1/historical-games/search", {
+        method: "POST",
+        body: JSON.stringify({
+          white: searchWhite,
+          black: searchBlack,
+          event: searchEvent || undefined,
+          year: searchYear ? parseInt(searchYear, 10) : undefined,
+          played_at: undefined,
+          round: searchRound || undefined,
+          result: searchResult || undefined,
+          color: searchColor || undefined,
+        }),
+      });
+      setCandidates(response);
+      if (response.length === 0) {
+        setSearchError("No matching games found.");
+      } else if (response.length === 1) {
+        setSelectedCandidate(response[0]);
+      }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "SOURCE_UNAVAILABLE") {
+        setSourceUnavailable(true);
+      } else {
+        setSearchError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : cause instanceof Error ? cause.message : "Search failed.");
+      }
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function onImport(candidate: Candidate) {
+    setImportError("");
+    setImporting(true);
+    try {
+      const game = await api<Game>(`/api/v1/historical-games/${candidate.id}/import`, { method: "POST" });
+      setImporting(false);
+      setImportedGame(game);
+      loadGames();
+      setSelectedCandidate(null);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "SOURCE_UNAVAILABLE") {
+        setSourceUnavailable(true);
+      } else {
+        setImportError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : cause instanceof Error ? cause.message : "Import failed.");
+      }
+      setImporting(false);
+    }
   }
 
   return (
@@ -146,11 +228,166 @@ export default function HomePage() {
 
       <section aria-labelledby="historical-heading" className="mt-10 rounded-2xl border border-slate-200 bg-white p-7">
         <h2 id="historical-heading" className="text-xl font-semibold">Historical search</h2>
-        <p className="mt-2 text-sm text-slate-600">Find famous games by player name. Coming soon.</p>
-        <label className="mt-4 grid max-w-md gap-1 text-sm font-medium">
-          Player name
-          <input className="rounded border border-slate-300 p-3" type="search" placeholder="e.g. Morphy" disabled data-testid="historical-placeholder" />
-        </label>
+        <p className="mt-2 text-sm text-slate-600">Find famous games by player names with optional filters.</p>
+
+        {sourceUnavailable && (
+          <div className="mt-4 p-4 rounded-lg bg-amber-50 border border-amber-200" role="alert" data-testid="source-unavailable">
+            <p className="text-amber-800 font-medium">Historical source unavailable</p>
+            <p className="mt-1 text-sm text-amber-700">The historical game database is currently unavailable. Please <Link className="underline" href="#upload-heading">upload a PGN</Link> instead.</p>
+          </div>
+        )}
+
+        <form className="mt-4 grid gap-4" onSubmit={onHistoricalSearch} data-testid="historical-search-form">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm font-medium">
+              White player <span className="text-red-500">*</span>
+              <input
+                className="rounded border border-slate-300 p-3"
+                type="text"
+                placeholder="e.g. Priya Shah"
+                value={searchWhite}
+                onChange={(e) => setSearchWhite(e.target.value)}
+                required
+                data-testid="search-white"
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Black player <span className="text-red-500">*</span>
+              <input
+                className="rounded border border-slate-300 p-3"
+                type="text"
+                placeholder="e.g. Tomas Berg"
+                value={searchBlack}
+                onChange={(e) => setSearchBlack(e.target.value)}
+                required
+                data-testid="search-black"
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Event
+              <input
+                className="rounded border border-slate-300 p-3"
+                type="text"
+                placeholder="e.g. Harbor Cup"
+                value={searchEvent}
+                onChange={(e) => setSearchEvent(e.target.value)}
+                data-testid="search-event"
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Year
+              <input
+                className="rounded border border-slate-300 p-3"
+                type="number"
+                placeholder="e.g. 2026"
+                value={searchYear}
+                onChange={(e) => setSearchYear(e.target.value)}
+                min={1900}
+                max={2030}
+                data-testid="search-year"
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Round
+              <input
+                className="rounded border border-slate-300 p-3"
+                type="text"
+                placeholder="e.g. 3"
+                value={searchRound}
+                onChange={(e) => setSearchRound(e.target.value)}
+                data-testid="search-round"
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Result
+              <select
+                className="rounded border border-slate-300 p-3"
+                value={searchResult}
+                onChange={(e) => setSearchResult(e.target.value)}
+                data-testid="search-result"
+              >
+                <option value="">Any</option>
+                <option value="1-0">1-0 (White wins)</option>
+                <option value="0-1">0-1 (Black wins)</option>
+                <option value="1/2-1/2">1/2-1/2 (Draw)</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Colour
+              <select
+                className="rounded border border-slate-300 p-3"
+                value={searchColor}
+                onChange={(e) => setSearchColor(e.target.value as "white" | "black" | "")}
+                data-testid="search-color"
+              >
+                <option value="">Any</option>
+                <option value="white">White</option>
+                <option value="black">Black</option>
+              </select>
+            </label>
+          </div>
+          {searchError && <p role="alert" className="text-sm text-red-700" data-testid="search-error">{searchError}</p>}
+          <button
+            className="justify-self-start rounded bg-blue-700 px-5 py-3 font-semibold text-white disabled:opacity-60"
+            type="submit"
+            disabled={searching}
+            data-testid="search-submit"
+          >
+            {searching ? "Searching…" : "Search"}
+          </button>
+        </form>
+
+        {candidates.length > 0 && (
+          <div className="mt-6" data-testid="candidates-list">
+            <h3 className="text-lg font-medium">{candidates.length === 1 ? "Unique match found" : "Multiple matches — choose one"}</h3>
+            <ul className="mt-3 grid gap-3">
+              {candidates.map((candidate) => (
+                <li
+                  key={candidate.id}
+                  className={`rounded-xl border bg-white p-4 ${selectedCandidate?.id === candidate.id ? "border-blue-400 ring-2 ring-blue-200" : "border-slate-200"}`}
+                  data-testid={`candidate-${candidate.id}`}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-blue-700">{candidate.white} vs {candidate.black}</p>
+                      <p className="text-sm text-slate-600">
+                        {candidate.event} · {candidate.played_at} · Round {candidate.round ?? "?"} · {candidate.result ?? "—"}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">Source: {candidate.source_name}</p>
+                    </div>
+                    <button
+                      className="flex-shrink-0 rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                      onClick={() => setSelectedCandidate(candidate)}
+                      disabled={selectedCandidate?.id === candidate.id || importing}
+                      data-testid={`select-${candidate.id}`}
+                    >
+                      {selectedCandidate?.id === candidate.id ? "Selected" : "Select"}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {selectedCandidate && !importing && !importedGame && (
+              <div className="mt-4 p-4 rounded-lg bg-blue-50 border border-blue-200" data-testid="import-section">
+                <p className="text-sm text-blue-800">Ready to import <strong>{selectedCandidate.white} vs {selectedCandidate.black}</strong> from {selectedCandidate.event} ({selectedCandidate.played_at}).</p>
+                <button
+                  className="mt-3 rounded bg-blue-700 px-5 py-2 font-semibold text-white hover:bg-blue-800"
+                  onClick={() => onImport(selectedCandidate)}
+                  data-testid="import-button"
+                >
+                  Import game
+                </button>
+              </div>
+            )}
+            {importedGame && (
+              <p className="mt-3 text-sm text-green-800" data-testid="import-success">
+                Imported. <Link className="underline" href={`/games/${importedGame.id}`}>Open replay</Link>
+              </p>
+            )}
+            {importing && <p className="mt-3 text-sm text-blue-700" data-testid="importing">Importing…</p>}
+            {importError && <p role="alert" className="mt-3 text-sm text-red-700" data-testid="import-error">{importError}</p>}
+          </div>
+        )}
       </section>
 
       <section className="mt-12 grid gap-5 md:grid-cols-3">
