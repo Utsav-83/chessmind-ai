@@ -1,0 +1,16 @@
+﻿docker : time="2026-11-22T01:29:23+05:30" level=warning 
+msg="F:\\Utsav\\01fe24bca037\\GenAI\\ChessMindsAI\\infra\\docker-compose.yml: the attribute `version` is obsolete, it 
+will be ignored, please remove it to avoid potential confusion"
+At line:1 char:1
++ docker compose -f F:\Utsav\01fe24bca037\GenAI\ChessMindsAI\infra\dock ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (time="2026-11-2...tial confusion":String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container chessmind-postgres Running 
+ Container chessmind-postgres Waiting 
+ Container chessmind-postgres Healthy 
+ Container infra-api-run-22fde12cceb4 Creating 
+ Container infra-api-run-22fde12cceb4 Created 
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
