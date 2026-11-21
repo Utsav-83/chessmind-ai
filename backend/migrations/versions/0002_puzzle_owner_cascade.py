@@ -5,37 +5,46 @@ Revises: 0001
 Create Date: 2026-11-21
 
 """
-
-from collections.abc import Sequence
-
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "0002"
-down_revision: str | None = "0001"
-branch_labels: str | Sequence[str] | None = None
-depends_on: str | Sequence[str] | None = None
+down_revision: str = "0001"
+branch_labels = None
+depends_on = None
 
 
 def upgrade() -> None:
-    op.drop_constraint("puzzles_owner_user_id_fkey", "puzzles", type_="foreignkey")
+    # Drop the existing foreign key constraint with SET NULL
+    op.drop_constraint(
+        "puzzles_owner_user_id_fkey",
+        "puzzles",
+        type_="foreignkey"
+    )
+    # Create new foreign key with CASCADE
     op.create_foreign_key(
         "puzzles_owner_user_id_fkey",
         "puzzles",
         "users",
         ["owner_user_id"],
         ["id"],
-        ondelete="CASCADE",
+        ondelete="CASCADE"
     )
 
 
 def downgrade() -> None:
-    op.drop_constraint("puzzles_owner_user_id_fkey", "puzzles", type_="foreignkey")
+    # Drop the CASCADE foreign key
+    op.drop_constraint(
+        "puzzles_owner_user_id_fkey",
+        "puzzles",
+        type_="foreignkey"
+    )
+    # Recreate the SET NULL foreign key
     op.create_foreign_key(
         "puzzles_owner_user_id_fkey",
         "puzzles",
         "users",
         ["owner_user_id"],
         ["id"],
-        ondelete="SET NULL",
+        ondelete="SET NULL"
     )

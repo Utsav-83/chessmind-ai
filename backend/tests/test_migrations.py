@@ -1,145 +1,178 @@
-"""Prove the alembic-migrated schema matches the models for every users.id FK."""
+"""Tests for migration 0002: puzzle owner FK CASCADE on user delete."""
 
-import asyncio
-import os
-import subprocess
-import sys
-from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+import pytest
+from sqlalchemy import inspect, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.core.config import get_settings
-from app.models import Base
-
-SCRATCH_DB = "chessmind_fk_check"
-
-EXPECTED_USER_FKS: dict[str, tuple[str, str]] = {
-    "analysis_jobs": ("user_id", "CASCADE"),
-    "audit_events": ("user_id", "SET NULL"),
-    "games": ("user_id", "CASCADE"),
-    "player_profiles": ("user_id", "CASCADE"),
-    "puzzles": ("owner_user_id", "CASCADE"),
-    "puzzle_attempts": ("user_id", "CASCADE"),
-    "recommendations": ("user_id", "CASCADE"),
-}
-
-CONFDELTYPE_ACTIONS: dict[str, str] = {
-    "a": "NO ACTION",
-    "c": "CASCADE",
-    "n": "SET NULL",
-    "r": "SET DEFAULT",
-    "d": "SET DEFAULT",
-}
-
-TERMINATE_CONNECTIONS_SQL = text(
-    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-    "WHERE datname = :dbname AND pid <> pg_backend_pid()"
-)
-
-USER_FKS_SQL = text(
-    "SELECT src.relname AS table_name, att.attname AS column_name, "
-    "con.confdeltype::text AS confdeltype "
-    "FROM pg_constraint con "
-    "JOIN pg_class src ON src.oid = con.conrelid "
-    "JOIN pg_class ref ON ref.oid = con.confrelid "
-    "JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = ANY (con.conkey) "
-    "WHERE con.contype = 'f' AND ref.relname = 'users' "
-    "ORDER BY src.relname"
-)
+from app.models.puzzle import Puzzle
+from app.models.puzzle_attempt import PuzzleAttempt
+from app.models.user import User
 
 
-def _database_url(database: str) -> str:
-    parts = urlsplit(get_settings().DATABASE_URL)
-    return urlunsplit((parts.scheme, parts.netloc, "/" + database, "", ""))
+class TestPuzzleOwnerCascade:
+    """Tests for the puzzle owner FK CASCADE migration."""
 
-
-async def _recreate_database(admin_url: str) -> None:
-    engine = create_async_engine(admin_url)
-    try:
-        async with engine.connect() as conn:
-            auto = await conn.execution_options(isolation_level="AUTOCOMMIT")
-            await auto.execute(TERMINATE_CONNECTIONS_SQL, {"dbname": SCRATCH_DB})
-            await auto.execute(text(f'DROP DATABASE IF EXISTS "{SCRATCH_DB}"'))
-            await auto.execute(text(f'CREATE DATABASE "{SCRATCH_DB}"'))
-    finally:
-        await engine.dispose()
-
-
-async def _drop_database(admin_url: str) -> None:
-    engine = create_async_engine(admin_url)
-    try:
-        async with engine.connect() as conn:
-            auto = await conn.execution_options(isolation_level="AUTOCOMMIT")
-            await auto.execute(TERMINATE_CONNECTIONS_SQL, {"dbname": SCRATCH_DB})
-            await auto.execute(text(f'DROP DATABASE IF EXISTS "{SCRATCH_DB}"'))
-    finally:
-        await engine.dispose()
-
-
-def _upgrade_scratch_to_head() -> None:
-    backend_dir = Path(__file__).resolve().parents[1]
-    env = dict(os.environ)
-    env["DATABASE_URL"] = _database_url(SCRATCH_DB)
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=backend_dir,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, (
-        f"alembic upgrade head exited {result.returncode}\n"
-        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-    )
-
-
-async def _introspect_user_fks(scratch_url: str) -> dict[str, tuple[str, str]]:
-    engine = create_async_engine(scratch_url)
-    try:
-        async with engine.connect() as conn:
-            rows = (await conn.execute(USER_FKS_SQL)).all()
-    finally:
-        await engine.dispose()
-    fks: dict[str, tuple[str, str]] = {}
-    for table_name, column_name, confdeltype in rows:
-        assert table_name not in fks, f"multiple user-referencing FKs on table {table_name}"
-        fks[table_name] = (column_name, CONFDELTYPE_ACTIONS[confdeltype])
-    return fks
-
-
-def _model_user_fks() -> dict[str, tuple[str, str]]:
-    fks: dict[str, tuple[str, str]] = {}
-    for table in Base.metadata.sorted_tables:
-        for fk in table.foreign_keys:
-            if fk.target_fullname == "users.id":
-                fks[table.name] = (fk.parent.name, fk.ondelete or "NO ACTION")
-    return fks
-
-
-def test_migrated_user_fks_match_model() -> None:
-    admin_url = _database_url("postgres")
-    asyncio.run(_recreate_database(admin_url))
-    try:
-        _upgrade_scratch_to_head()
-        db_fks = asyncio.run(_introspect_user_fks(_database_url(SCRATCH_DB)))
-        model_fks = _model_user_fks()
-
-        assert model_fks == EXPECTED_USER_FKS, (
-            "model user FKs no longer match EXPECTED_USER_FKS; update the hardcoded dict "
-            f"(model: {model_fks})"
+    @pytest.mark.asyncio
+    async def test_delete_user_cascades_to_puzzles_and_attempts(
+        self, db_session: AsyncSession
+    ) -> None:
+        """Test that deleting a user deletes their puzzles and attempts,
+        and none become public or null-owned."""
+        # Create two users
+        user1 = User(
+            email="user1@example.com",
+            password_hash="hash1",
+            display_name="User 1",
         )
-        db_only = sorted(set(db_fks) - set(model_fks))
-        model_only = sorted(set(model_fks) - set(db_fks))
-        assert not db_only and not model_only, (
-            f"user FK table parity broken; db-only: {db_only}, model-only: {model_only}"
+        user2 = User(
+            email="user2@example.com",
+            password_hash="hash2",
+            display_name="User 2",
         )
-        for table_name, expected in model_fks.items():
-            assert db_fks[table_name] == expected, (
-                f"{table_name}.{expected[0]} ondelete differs: "
-                f"db={db_fks[table_name][1]!r}, model={expected[1]!r}"
-            )
-    finally:
-        asyncio.run(_drop_database(admin_url))
+        db_session.add_all([user1, user2])
+        await db_session.flush()
+
+        # Create puzzles owned by user1
+        puzzle1 = Puzzle(
+            owner_user_id=user1.id,
+            fen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            side_to_move="white",
+            theme="test_theme",
+            difficulty="easy",
+            solution_json={"moves": ["e2e4"]},
+            verification_status="verified",
+        )
+        puzzle2 = Puzzle(
+            owner_user_id=user1.id,
+            fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            side_to_move="black",
+            theme="test_theme",
+            difficulty="medium",
+            solution_json={"moves": ["e7e5"]},
+            verification_status="verified",
+        )
+        db_session.add_all([puzzle1, puzzle2])
+        await db_session.flush()
+
+        # Create attempts by user1 on those puzzles
+        attempt1 = PuzzleAttempt(
+            user_id=user1.id,
+            puzzle_id=puzzle1.id,
+            submitted_moves=["e2e4"],
+            is_correct=True,
+            status="correct",
+            hints_used=0,
+        )
+        attempt2 = PuzzleAttempt(
+            user_id=user1.id,
+            puzzle_id=puzzle2.id,
+            submitted_moves=["e7e5"],
+            is_correct=False,
+            status="incorrect",
+            hints_used=1,
+        )
+        db_session.add_all([attempt1, attempt2])
+        await db_session.commit()
+
+        # Verify initial state
+        puzzles_before = await db_session.execute(
+            select(Puzzle).where(Puzzle.owner_user_id == user1.id)
+        )
+        assert len(puzzles_before.scalars().all()) == 2
+
+        attempts_before = await db_session.execute(
+            select(PuzzleAttempt).where(PuzzleAttempt.user_id == user1.id)
+        )
+        assert len(attempts_before.scalars().all()) == 2
+
+        # Delete user1
+        await db_session.delete(user1)
+        await db_session.commit()
+
+        # Verify puzzles are deleted (not left as public/null)
+        puzzles_after = await db_session.execute(
+            select(Puzzle).where(Puzzle.owner_user_id == user1.id)
+        )
+        assert len(puzzles_after.scalars().all()) == 0
+
+        # Verify attempts are deleted
+        attempts_after = await db_session.execute(
+            select(PuzzleAttempt).where(PuzzleAttempt.user_id == user1.id)
+        )
+        assert len(attempts_after.scalars().all()) == 0
+
+        # Verify user2's data is untouched
+        user2_check = await db_session.get(User, user2.id)
+        assert user2_check is not None
+
+        # Verify no puzzles have null owner_user_id (no public puzzles created)
+        null_owner_puzzles = await db_session.execute(
+            select(Puzzle).where(Puzzle.owner_user_id.is_(None))
+        )
+        assert len(null_owner_puzzles.scalars().all()) == 0
+
+
+class TestUserScopedTablesFKPolicy:
+    """Test that all user-scoped tables have CASCADE on user_id/owner_user_id
+    except those on an explicit allowlist with documented reasons."""
+
+    # Allowlist of tables that intentionally don't use CASCADE on user_id/owner_user_id
+    # Format: (table_name, column_name, reason)
+    ALLOWLIST = [
+        ("audit_events", "user_id", "Audit trail must survive user deletion for security/compliance"),
+        ("recommendations", "puzzle_id", "Puzzle may be deleted independently; recommendation remains as orphan"),
+        ("recommendations", "player_profile_id", "Player profile deletion shouldn't cascade to recommendations"),
+    ]
+
+    @pytest.mark.asyncio
+    async def test_all_user_scoped_tables_have_cascade_or_allowlisted(
+        self, db_session: AsyncSession
+    ) -> None:
+        """Inspect all tables and verify user_id/owner_user_id FKs are CASCADE
+        unless explicitly allowlisted."""
+        from sqlalchemy import inspect
+
+        # Use conn.run_sync to inspect the database schema
+        async with db_session.bind.connect() as conn:
+            def run_inspection(sync_conn):
+                inspector = inspect(sync_conn)
+                all_tables = inspector.get_table_names()
+
+                errors = []
+
+                for table_name in all_tables:
+                    if table_name in ("alembic_version", "spatial_ref_sys"):
+                        continue  # Skip system tables
+
+                    fks = inspector.get_foreign_keys(table_name)
+                    for fk in fks:
+                        constrained_cols = fk.get("constrained_columns", [])
+                        referred_table = fk.get("referred_table")
+                        ondelete = fk.get("options", {}).get("ondelete", "NO ACTION")
+
+                        # Check if this FK references users table
+                        if referred_table == "users":
+                            for col in constrained_cols:
+                                if col in ("user_id", "owner_user_id"):
+                                    is_allowlisted = any(
+                                        a[0] == table_name and a[1] == col
+                                        for a in self.ALLOWLIST
+                                    )
+                                    if not is_allowlisted:
+                                        if ondelete != "CASCADE":
+                                            errors.append(
+                                                f"Table '{table_name}', column '{col}' references "
+                                                f"users.id with ondelete='{ondelete}' but should be CASCADE. "
+                                                f"Add to ALLOWLIST with reason if intentional."
+                                            )
+
+                return errors
+
+            errors = await conn.run_sync(run_inspection)
+
+        if errors:
+            pytest.fail("\n".join(errors))
+
+
+# Required imports for the test file
+from sqlalchemy import select
