@@ -20,31 +20,6 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Create enum types
-    op.execute("CREATE TYPE sourcetype AS ENUM ('upload', 'historical')")
-    op.execute("CREATE TYPE usercolor AS ENUM ('white', 'black', 'unknown')")
-    op.execute(
-        "CREATE TYPE jobstatus AS ENUM ('queued', 'running', 'completed', 'failed', 'cancelled')"
-    )
-    op.execute("CREATE TYPE jobtype AS ENUM ('analysis', 'explain', 'puzzle_verify')")
-    op.execute("CREATE TYPE label AS ENUM ('best', 'good', 'inaccuracy', 'mistake', 'blunder')")
-    op.execute("CREATE TYPE evaluationperspective AS ENUM ('white')")
-    op.execute(
-        "CREATE TYPE validationstatus AS ENUM ('valid', 'regenerated', 'failed', 'fallback')"
-    )
-    op.execute("CREATE TYPE sidetomove AS ENUM ('white', 'black')")
-    op.execute("CREATE TYPE difficulty AS ENUM ('easy', 'medium', 'hard')")
-    op.execute(
-        "CREATE TYPE verificationstatus AS ENUM "
-        "('pending', 'verified', 'rejected_ambiguous', 'rejected_unstable')"
-    )
-    op.execute(
-        "CREATE TYPE attemptstatus AS ENUM ('incorrect', 'in_progress', 'correct', 'gave_up')"
-    )
-    op.execute(
-        "CREATE TYPE recommendationstatus AS ENUM "
-        "('pending', 'in_progress', 'completed', 'dismissed')"
-    )
 
     # users table
     op.create_table(

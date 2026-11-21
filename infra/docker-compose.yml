@@ -40,7 +40,7 @@ services:
       LOG_JSON: "true"
       STOCKFISH_PATH: /usr/local/bin/stockfish
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,7 +87,7 @@ services:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       NEXT_PUBLIC_MOCK_DOMAINS: ${NEXT_PUBLIC_MOCK_DOMAINS:-auth,games,analysis,explanations,coach,puzzles,learning,historical}
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - api
     volumes:
