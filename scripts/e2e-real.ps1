@@ -14,6 +14,25 @@
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 
+# Preflight: verify the Docker engine is running before anything else, so a
+# dead daemon fails fast here instead of at the first compose call.
+$prevEap = $ErrorActionPreference
+$dockerOk = $false
+try {
+    $ErrorActionPreference = "Continue"
+    docker info *> $null
+    $dockerOk = ($LASTEXITCODE -eq 0)
+} catch {
+    $dockerOk = $false
+} finally {
+    $ErrorActionPreference = $prevEap
+}
+if (-not $dockerOk) {
+    Write-Host "ERROR: Docker engine is not running" -ForegroundColor Red
+    Write-Host "Start Docker Desktop and wait for it to be ready, then retry." -ForegroundColor Yellow
+    exit 1
+}
+
 # Read port configuration from environment with defaults
 $frontendPort = if ($env:FRONTEND_PORT) { [int]$env:FRONTEND_PORT } else { 3000 }
 $apiPort = if ($env:API_PORT) { [int]$env:API_PORT } else { 8000 }
