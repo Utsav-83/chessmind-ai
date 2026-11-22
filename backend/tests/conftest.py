@@ -1,15 +1,18 @@
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.core.database import get_db
 from app.main import app
-from app.models import Base as ModelsBase
 
 # Test database URL (uses test database). Overridable so the same conftest
 # works on the host (localhost) and inside the compose api container
@@ -18,6 +21,36 @@ TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+asyncpg://chessmind:chessmind@localhost:5432/chessmind_test",
 )
+
+# backend/ directory (parent of tests/) - working dir for alembic subprocesses.
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+def run_alembic(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    """Run an alembic command against TEST_DATABASE_URL.
+
+    The test schema is built exclusively by `alembic upgrade head` (never
+    create_all) so the suite exercises exactly the schema the migrations
+    produce. DATABASE_URL is overridden so a CI-level DATABASE_URL pointing
+    at the main database can never leak into these runs.
+
+    With check=False a non-zero exit is returned instead of raising (used by
+    the `alembic check` drift test, which asserts on the exit code itself).
+    """
+    env = {**os.environ, "DATABASE_URL": TEST_DATABASE_URL}
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if check and result.returncode != 0:
+        raise RuntimeError(
+            f"alembic {' '.join(args)} failed (exit {result.returncode}):\n"
+            f"{result.stdout}\n{result.stderr}"
+        )
+    return result
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -50,11 +83,23 @@ async def test_engine():
         poolclass=NullPool,
         echo=False,
     )
+    # Reset the test database first so the schema comes ONLY from alembic:
+    # a leftover from the old create_all-based conftest (or an interrupted
+    # downgrade) must not make `upgrade head` fail with "already exists".
+    db_name = TEST_DATABASE_URL.split("?")[0].rsplit("/", 1)[-1]
+    if "test" not in db_name:
+        raise RuntimeError(
+            f"Refusing to DROP SCHEMA on non-test database {db_name!r} "
+            f"(TEST_DATABASE_URL must point at a *test* database)"
+        )
     async with engine.begin() as conn:
-        await conn.run_sync(ModelsBase.metadata.create_all)
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    run_alembic("upgrade", "head")
     yield engine
-    async with engine.begin() as conn:
-        await conn.run_sync(ModelsBase.metadata.drop_all)
+    # downgrade base (not drop_all): it removes alembic_version rows too, so
+    # the next session's `upgrade head` starts from a clean slate.
+    run_alembic("downgrade", "base")
     await engine.dispose()
 
 

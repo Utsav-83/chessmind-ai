@@ -27,7 +27,7 @@ class Evaluation(Base):
     perspective: Mapped[EvaluationPerspective] = mapped_column(
         SQLEnum(EvaluationPerspective), nullable=False
     )
-    cp: Mapped[int | None] = mapped_column(Float, nullable=True)
+    cp: Mapped[int | None] = mapped_column(Integer, nullable=True)
     mate_in: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
@@ -43,9 +43,9 @@ class PositionAnalysis(Base, UUIDMixin):
     ply: Mapped[int] = mapped_column(Integer, nullable=False)
     fen: Mapped[str] = mapped_column(String(255), nullable=False)
     played_move: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    eval_before_cp: Mapped[int | None] = mapped_column(Float, nullable=True)
+    eval_before_cp: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eval_before_mate: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    eval_after_cp: Mapped[int | None] = mapped_column(Float, nullable=True)
+    eval_after_cp: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eval_after_mate: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eval_loss: Mapped[float | None] = mapped_column(Float, nullable=True)
     best_move: Mapped[str | None] = mapped_column(String(20), nullable=True)

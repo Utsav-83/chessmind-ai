@@ -89,6 +89,13 @@ jobs:
           cd backend
           alembic upgrade head
 
+      - name: Check migrations match models
+        run: |
+          # Fails if alembic check detects any drift between the migrations
+          # and the SQLAlchemy models (also covered by the pytest suite).
+          cd backend
+          alembic check
+
       - name: Run tests
         run: |
           cd backend

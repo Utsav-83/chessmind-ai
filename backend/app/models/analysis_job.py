@@ -2,8 +2,8 @@ import enum
 import uuid
 from datetime import datetime
 
+from sqlalchemy import DateTime, Float, ForeignKey, Index, String, Text
 from sqlalchemy import Enum as SQLEnum
-from sqlalchemy import Float, ForeignKey, Index, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -52,8 +52,8 @@ class AnalysisJob(Base, UUIDMixin, TimestampMixin):
     time_limit_ms: Mapped[int | None] = mapped_column(nullable=True)
     multipv: Mapped[int | None] = mapped_column(nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    started_at: Mapped[datetime | None] = mapped_column(nullable=True)
-    finished_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     game = relationship("Game", back_populates="analysis_jobs")
     user = relationship("User", back_populates="analysis_jobs")
