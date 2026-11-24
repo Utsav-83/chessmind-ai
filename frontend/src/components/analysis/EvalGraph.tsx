@@ -60,6 +60,7 @@ export function EvalGraph({
                 const critical = payload?.critical ?? false;
                 return (
                   <circle
+                    key={`ply-${ply}`}
                     cx={cx ?? 0}
                     cy={cy ?? 0}
                     r={critical ? 6 : 4}

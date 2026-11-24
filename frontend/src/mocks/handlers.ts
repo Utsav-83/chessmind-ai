@@ -60,6 +60,25 @@ function errorJson(code: string, message: string, status: number) {
   return json({ error: { code, message, request_id: "mock-request" } }, status);
 }
 
+// In real mode (games unmocked), game references must resolve against the
+// real backend: uploads go there, so the in-memory mock store is empty.
+async function resolveGame(
+  id: string,
+  request: Request,
+): Promise<components["schemas"]["Game"] | null> {
+  if (mockedDomains.includes("games")) {
+    return allGames().find((item) => item.id === id) ?? null;
+  }
+  try {
+    const origin = new URL(request.url).origin;
+    const response = await fetch(`${origin}/api/v1/games/${id}`, { credentials: "include" });
+    if (!response.ok) return null;
+    return (await response.json()) as components["schemas"]["Game"];
+  } catch {
+    return null;
+  }
+}
+
 function domainFor(path: string): string {
   if (/\/auth\/|\/users\/me/.test(path)) return "auth";
   if (/historical-games/.test(path)) return "historical";
@@ -151,14 +170,14 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   }
   const analysisGet = path.match(/\/games\/([^/]+)\/analysis$/);
   if (analysisGet && request.method === "GET") {
-    const found = allGames().find((item) => item.id === analysisGet[1]);
+    const found = await resolveGame(analysisGet[1], request);
     if (!found) return errorJson("NOT_FOUND", "Game not found.", 404);
     if (!hasCompletedAnalysis(found.id)) return json([]);
     return json(positionsForGame(found));
   }
   const analysisPost = path.match(/\/games\/([^/]+)\/analysis$/);
   if (analysisPost && request.method === "POST") {
-    const found = allGames().find((item) => item.id === analysisPost[1]);
+    const found = await resolveGame(analysisPost[1], request);
     if (!found) return errorJson("NOT_FOUND", "Game not found.", 404);
     return json(startAnalysisJob(found, mockSessionUser.id), 202);
   }
@@ -180,7 +199,7 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   }
   const explanationsList = path.match(/\/games\/([^/]+)\/explanations$/);
   if (explanationsList && request.method === "GET") {
-    const found = allGames().find((item) => item.id === explanationsList[1]);
+    const found = await resolveGame(explanationsList[1], request);
     if (!found) return errorJson("NOT_FOUND", "Game not found.", 404);
     const all = explanationsForGame(found);
     const page = readInt(url.searchParams.get("page"), 1, 1, Number.MAX_SAFE_INTEGER);
@@ -191,14 +210,14 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   const explanationRetry = path.match(/\/explanations\/([^/]+)\/retry$/);
   if (explanationRetry && request.method === "POST") {
     const ownerGame = explanationGameId(explanationRetry[1]);
-    if (!ownerGame || !allGames().some((item) => item.id === ownerGame)) return errorJson("NOT_FOUND", "Explanation not found.", 404);
+    if (!ownerGame || !(await resolveGame(ownerGame, request))) return errorJson("NOT_FOUND", "Explanation not found.", 404);
     const explanation = retryExplanationById(explanationRetry[1]);
     return explanation ? json(explanation, 202) : errorJson("NOT_FOUND", "Explanation not found.", 404);
   }
   if (path.endsWith("/coach/chat") && request.method === "POST") {
     const body = await request.json() as { game_id?: string; message?: string };
     if (!body.message) return errorJson("INVALID_REQUEST", "message is required.", 422);
-    if (body.game_id && !allGames().some((item) => item.id === body.game_id)) return errorJson("NOT_FOUND", "Game not found.", 404);
+    if (body.game_id && !(await resolveGame(body.game_id, request))) return errorJson("NOT_FOUND", "Game not found.", 404);
     return json(coachReply(body.game_id ?? "", body.message));
   }
   // Historical games search
@@ -245,6 +264,22 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
 [Result "${candidate.result ?? "*"}"]
 
 1. e4 e5 *`;
+    if (!mockedDomains.includes("games")) {
+      const origin = new URL(request.url).origin;
+      const form = new FormData();
+      form.append("file", new File([pgnText], "historical.pgn", { type: "application/x-chess-pgn" }));
+      form.append("user_color", "unknown");
+      const response = await fetch(`${origin}/api/v1/games/upload`, {
+        method: "POST",
+        body: form,
+        credentials: "include",
+      });
+      const bodyText = await response.text();
+      return new HttpResponse(bodyText, {
+        status: response.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     let moves: ReturnType<typeof extractMoves> = [];
     try {
       validateMockPgn(pgnText);
@@ -276,7 +311,7 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   }
   const generateMatch = path.match(/\/games\/([^/]+)\/puzzles\/generate$/);
   if (generateMatch && request.method === "POST") {
-    const found = allGames().find((item) => item.id === generateMatch[1]);
+    const found = await resolveGame(generateMatch[1], request);
     if (!found) return errorJson("NOT_FOUND", "Game not found.", 404);
     return json(generatedPuzzleForGame(found.id), 202);
   }

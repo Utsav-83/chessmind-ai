@@ -30,6 +30,7 @@ class AnalysisJob(Base, UUIDMixin, TimestampMixin):
         Index("ix_analysis_jobs_status_created_at", "status", "created_at"),
         Index("ix_analysis_jobs_game_id", "game_id"),
         Index("ix_analysis_jobs_user_id", "user_id"),
+        Index("ix_analysis_jobs_heartbeat_at", "heartbeat_at"),
     )
 
     game_id: Mapped[uuid.UUID] = mapped_column(
@@ -54,6 +55,8 @@ class AnalysisJob(Base, UUIDMixin, TimestampMixin):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Worker heartbeat - updated periodically while job is running
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     game = relationship("Game", back_populates="analysis_jobs")
     user = relationship("User", back_populates="analysis_jobs")

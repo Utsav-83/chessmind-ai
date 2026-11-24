@@ -6,6 +6,7 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import Response
 from jose import JWTError, jwt
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit_log
@@ -66,7 +67,15 @@ class AuthService:
             password_hash=password_hash,
             display_name=auth_input.display_name,
         )
-        user = await self.user_repo.create(user)
+        try:
+            user = await self.user_repo.create(user)
+        except IntegrityError as cause:
+            # TOCTOU: concurrent register can pass get_by_email then hit
+            # ix_users_email. Map the race to the same 409 contract as the
+            # pre-check instead of leaking a 500.
+            raise ChessMindException(
+                ErrorCodes.INVALID_EMAIL, "Email already registered", 409
+            ) from cause
 
         # Audit log
         await audit_log(

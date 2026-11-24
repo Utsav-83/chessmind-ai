@@ -196,6 +196,22 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/ExplanationPage'}
         default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [explanations]
+      operationId: startExplanation
+      summary: "Start explanation generation for a position"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [position_analysis_id]
+              properties:
+                position_analysis_id: {type: string, format: uuid}
+      responses:
+        '202': {$ref: '#/components/responses/Job'}
+        default: {$ref: '#/components/responses/Error'}
   /api/v1/explanations/{id}/retry:
     parameters: [{$ref: '#/components/parameters/Id'}]
     post:

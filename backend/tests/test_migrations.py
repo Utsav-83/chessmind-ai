@@ -13,7 +13,8 @@ import pytest
 from sqlalchemy import inspect, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.game import Game, GameMove
+from app.models.game import Game
+from app.models.game_move import GameMove
 from app.models.puzzle import Puzzle
 from app.models.puzzle_attempt import PuzzleAttempt
 from app.models.user import User

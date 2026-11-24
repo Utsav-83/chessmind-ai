@@ -4,6 +4,7 @@ from app.models.audit_event import AuditEvent
 from app.models.base import Base
 from app.models.explanation import Explanation
 from app.models.game import Game
+from app.models.game_move import GameMove
 from app.models.historical_candidate import HistoricalCandidate
 from app.models.player_profile import PlayerProfile
 from app.models.position_analysis import PositionAnalysis
@@ -16,6 +17,7 @@ __all__ = [
     "Base",
     "User",
     "Game",
+    "GameMove",
     "AnalysisJob",
     "PositionAnalysis",
     "Explanation",

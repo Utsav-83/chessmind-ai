@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit_log
 from app.core.exceptions import ChessMindException, ErrorCodes
-from app.models.game import Game, GameMove
+from app.models.game import Game
+from app.models.game_move import GameMove
 from app.repositories.game import GameRepository
 from app.schemas.game import MoveResponse
 from app.services.pgn import (
