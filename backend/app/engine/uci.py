@@ -85,8 +85,8 @@ class AnalysisResult:
 class StockfishProcess:
     """Async subprocess wrapper for a single Stockfish instance.
 
-    Commands are serialized through an asyncio queue to ensure
-    proper ordering. One process per worker, one command at a time.
+    Commands are sent sequentially. Each command type has a dedicated
+    response reader that knows when the response is complete.
     """
 
     def __init__(self, config: EngineConfig) -> None:
@@ -94,10 +94,11 @@ class StockfishProcess:
         self._process: Optional[asyncio.subprocess.Process] = None
         self._stdin: Optional[asyncio.StreamWriter] = None
         self._stdout: Optional[asyncio.StreamReader] = None
-        self._command_queue: asyncio.Queue[tuple[str, asyncio.Future]] = asyncio.Queue()
-        self._handler_task: Optional[asyncio.Task] = None
+        self._reader_task: Optional[asyncio.Task] = None
         self._engine_id_name: str = ""
         self._started = False
+        self._lines: asyncio.Queue[str] = asyncio.Queue()
+        self._closed = False
 
     async def start(self) -> None:
         """Start the Stockfish process and complete handshake."""
@@ -113,16 +114,45 @@ class StockfishProcess:
         self._stdin = self._process.stdin
         self._stdout = self._process.stdout
 
-        self._handler_task = asyncio.create_task(self._output_handler())
+        # Start background line reader
+        self._reader_task = asyncio.create_task(self._line_reader())
+        
         await self._handshake()
         await self._configure()
         self._started = True
 
+    async def _line_reader(self) -> None:
+        """Background task: read lines from stdout and push to queue."""
+        assert self._stdout is not None
+        try:
+            async for line_bytes in self._stdout:
+                line = line_bytes.decode().strip()
+                if line:
+                    await self._lines.put(line)
+        except Exception:
+            pass
+        finally:
+            self._closed = True
+
+    async def _read_line(self) -> Optional[str]:
+        """Read next line from the queue, or None if closed."""
+        if self._closed and self._lines.empty():
+            return None
+        try:
+            return await asyncio.wait_for(self._lines.get(), timeout=30.0)
+        except asyncio.TimeoutError:
+            return None
+
     async def _handshake(self) -> None:
         """Send 'uci' and wait for 'uciok', capturing engine id name."""
-        future = await self._send_command("uci")
+        assert self._stdin is not None
+        self._stdin.write(b"uci\n")
+        await self._stdin.drain()
+
         while True:
-            line = await future
+            line = await self._read_line()
+            if line is None:
+                raise EngineError("Engine closed during handshake")
             if line == "uciok":
                 break
             if line.startswith("id name "):
@@ -130,58 +160,43 @@ class StockfishProcess:
 
     async def _configure(self) -> None:
         """Apply configuration options."""
-        await self._send_command(f"setoption name Threads value {self.config.threads}")
-        await self._send_command(f"setoption name Hash value {self.config.hash_mb}")
+        assert self._stdin is not None
+        self._stdin.write(f"setoption name Threads value {self.config.threads}\n".encode())
+        self._stdin.write(f"setoption name Hash value {self.config.hash_mb}\n".encode())
         if self.config.multipv > 1:
-            await self._send_command(f"setoption name MultiPV value {self.config.multipv}")
-        await self._send_command("isready")
+            self._stdin.write(f"setoption name MultiPV value {self.config.multipv}\n".encode())
+        await self._stdin.drain()
+        
+        # Wait for "readyok" after isready
+        self._stdin.write(b"isready\n")
+        await self._stdin.drain()
+        while True:
+            line = await self._read_line()
+            if line is None:
+                raise EngineError("Engine closed during configure")
+            if line == "readyok":
+                break
 
-    async def _send_command(self, cmd: str) -> asyncio.Future:
-        """Queue a command and return a future for its completion."""
-        future: asyncio.Future = asyncio.get_event_loop().create_future()
-        await self._command_queue.put((cmd, future))
-        return future
+    async def _send_command(self, cmd: str) -> None:
+        """Send a command without waiting for response."""
+        assert self._stdin is not None
+        self._stdin.write(f"{cmd}\n".encode())
+        await self._stdin.drain()
 
-    async def _output_handler(self) -> None:
-        """Read stdout line by line and dispatch to waiting futures."""
-        assert self._stdout is not None
-        pending: list[asyncio.Future] = []
-        try:
-            async for line_bytes in self._stdout:
-                line = line_bytes.decode().strip()
-                if not line:
-                    continue
-
-                # Dispatch to all pending futures (they filter what they need)
-                for fut in list(pending):
-                    if not fut.done():
-                        fut.set_result(line)
-
-                # Clean up done futures
-                pending = [f for f in pending if not f.done()]
-
-                # If no pending futures but we have commands waiting, wake them up
-                if not pending and not self._command_queue.empty():
-                    cmd, fut = await self._command_queue.get()
-                    pending.append(fut)
-                    assert self._stdin is not None
-                    self._stdin.write(f"{cmd}\n".encode())
-                    await self._stdin.drain()
-        except Exception as e:
-            # Wake all pending with exception
-            for fut in pending:
-                if not fut.done():
-                    fut.set_exception(e)
-            # Re-queue remaining commands to fail them
-            while not self._command_queue.empty():
-                _, fut = await self._command_queue.get()
-                if not fut.done():
-                    fut.set_exception(EngineCrashError(f"Output handler died: {e}"))
-        finally:
-            # Cancel any remaining
-            for fut in pending:
-                if not fut.done():
-                    fut.cancel()
+    async def _read_until(self, stop_predicate) -> list[str]:
+        """Read lines until stop_predicate(line) is True.
+        
+        Returns all lines read (including the one that matched).
+        """
+        lines = []
+        while True:
+            line = await self._read_line()
+            if line is None:
+                raise EngineError("Engine closed unexpectedly")
+            lines.append(line)
+            if stop_predicate(line):
+                break
+        return lines
 
     async def analyze(
         self,
@@ -231,14 +246,16 @@ class StockfishProcess:
             pos_cmd += f" moves {moves}"
 
         await self._send_command(pos_cmd)
-        future = await self._send_command(go_cmd)
+        await self._send_command(go_cmd)
 
-        # Parse output
+        # Parse output: read lines until bestmove
         info_lines: list[EngineInfo] = []
         bestmove: Optional[BestMove] = None
 
         while True:
-            line = await future
+            line = await self._read_line()
+            if line is None:
+                raise EngineError("Engine closed during analysis")
             if line.startswith("info "):
                 info = self._parse_info(line)
                 if info is not None:
@@ -327,10 +344,10 @@ class StockfishProcess:
             self._process = None
             self._stdin = None
             self._stdout = None
-            if self._handler_task:
-                self._handler_task.cancel()
+            if self._reader_task:
+                self._reader_task.cancel()
                 try:
-                    await self._handler_task
+                    await self._reader_task
                 except asyncio.CancelledError:
                     pass
             self._started = False
