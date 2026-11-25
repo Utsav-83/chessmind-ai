@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import uuid
 from datetime import datetime, timezone
+from io import StringIO
 from typing import Optional
 
 import chess
@@ -136,7 +137,7 @@ class AnalysisService:
 
         try:
             # Parse PGN and replay moves
-            pgn_io = chess.pgn.StringIO(game.pgn_text)
+            pgn_io = StringIO(game.pgn_text)
             parsed_game = chess.pgn.read_game(pgn_io)
             if parsed_game is None:
                 raise InvalidPGNError("Failed to parse PGN")
