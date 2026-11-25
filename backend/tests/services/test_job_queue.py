@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -476,10 +476,14 @@ class TestEndToEnd:
             analysis_service = AnalysisService(db_session, job_queue)
 
             job = await analysis_service.start_analysis(game.id, test_user.id)
-            # Claim the job to move it to RUNNING state
-            claimed_job = await job_queue.claim_next_job("test-worker")
+            # Run THIS job only: a global claim_next_job() can pick leftover
+            # QUEUED jobs committed by earlier tests (order-dependent failure).
+            # run_analysis_job requires RUNNING, so transition this job directly.
+            job.status = JobStatus.RUNNING
+            job.started_at = datetime.now(UTC)
+            job.heartbeat_at = datetime.now(UTC)
             await db_session.commit()
-            await analysis_service.run_analysis_job(claimed_job.id)
+            await analysis_service.run_analysis_job(job.id)
 
             # Verify 7 positions were analyzed (one per ply)
             from app.models.position_analysis import PositionAnalysis
