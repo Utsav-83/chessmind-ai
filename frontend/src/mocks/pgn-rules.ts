@@ -109,3 +109,20 @@ export function gameMetadata(input: string): {
     result: headerValue(pgn, "Result"),
   };
 }
+
+export class MockIntegrationError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status = 422,
+    readonly headers?: Record<string, string>,
+  ) {
+    super(message);
+  }
+}
+
+export function assertUsernameValid(username: string): void {
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(username)) {
+    throw new MockIntegrationError("INVALID_USERNAME", "Username must be 2-30 characters, alphanumeric, underscore or hyphen only.", 422);
+  }
+}

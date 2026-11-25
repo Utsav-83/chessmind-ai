@@ -16,6 +16,15 @@ import { generatedPuzzleForGame, nextPuzzleSequential, puzzleHint, submitAttempt
 import { MockPgnError, assertPgnSize, decodeUtf8, extractMoves, gameMetadata, validateMockPgn } from "./pgn-rules";
 import { searchHistoricalGames, getCandidateById, isSourceUnavailable } from "./historical";
 import { getLearningProfile, getLearningRecommendations } from "./learning";
+import {
+  listIntegrationsMock,
+  connectIntegrationAccountMock,
+  getIntegrationAccountMock,
+  deleteIntegrationAccountMock,
+  syncIntegrationAccountMock,
+  listIntegrationGamesMock,
+  MockIntegrationError,
+} from "./integrations";
 
 const json = (value: Parameters<typeof HttpResponse.json>[0], status = 200) => HttpResponse.json(value, { status });
 
@@ -56,8 +65,8 @@ function withMoves(game: components["schemas"]["Game"]): components["schemas"]["
   }
 }
 
-function errorJson(code: string, message: string, status: number) {
-  return json({ error: { code, message, request_id: "mock-request" } }, status);
+function errorJson(code: string, message: string, status: number, headers?: Record<string, string>) {
+  return HttpResponse.json({ error: { code, message, request_id: "mock-request" } }, { status, headers });
 }
 
 // In real mode (games unmocked), game references must resolve against the
@@ -87,6 +96,7 @@ function domainFor(path: string): string {
   if (/coach/.test(path)) return "coach";
   if (/puzzles/.test(path)) return "puzzles";
   if (/learning/.test(path)) return "learning";
+  if (/integrations/.test(path)) return "integrations";
   if (/games/.test(path)) return "games";
   return "";
 }
@@ -328,6 +338,76 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   }
   if (path.endsWith("/learning/profile")) return json(getLearningProfile());
   if (path.endsWith("/learning/recommendations")) return json(getLearningRecommendations());
+
+  // Integrations handlers
+  if (path === "/integrations/accounts" && request.method === "GET") {
+    return json(listIntegrationsMock());
+  }
+  if (path === "/integrations/accounts" && request.method === "POST") {
+    if (!mockSessionUser) return errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
+    const body = await request.json() as { platform?: string; username?: string };
+    const platformRaw = body.platform;
+    if (!platformRaw || !["chess_com", "lichess"].includes(platformRaw)) {
+      return errorJson("INVALID_USERNAME", "Platform must be chess_com or lichess.", 422);
+    }
+    const platform = platformRaw as "chess_com" | "lichess";
+    if (!body.username) return errorJson("INVALID_USERNAME", "Username is required.", 422);
+    try {
+      const account = connectIntegrationAccountMock(platform, body.username);
+      return json(account, 201);
+    } catch (error) {
+      if (error instanceof MockIntegrationError) return errorJson(error.code, error.message, error.status, error.headers);
+      throw error;
+    }
+  }
+  const accountIdMatch = path.match(/\/integrations\/accounts\/([^/]+)$/);
+  if (accountIdMatch && request.method === "GET") {
+    const account = getIntegrationAccountMock(accountIdMatch[1]);
+    if (!account) return errorJson("NOT_FOUND", "Account not found.", 404);
+    return json(account);
+  }
+  if (accountIdMatch && request.method === "DELETE") {
+    const url = new URL(request.url);
+    const deleteGames = url.searchParams.get("delete_games") === "true";
+    try {
+      deleteIntegrationAccountMock(accountIdMatch[1], deleteGames);
+      return new HttpResponse(null, { status: 204 });
+    } catch (error) {
+      if (error instanceof MockIntegrationError) return errorJson(error.code, error.message, error.status, error.headers);
+      throw error;
+    }
+  }
+  const syncMatch = path.match(/\/integrations\/accounts\/([^/]+)\/sync$/);
+  if (syncMatch && request.method === "POST") {
+    if (!mockSessionUser) return errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
+    const body = await request.json() as { max_games?: number; since?: string; until?: string; filters?: { time_class?: string; rated?: boolean } };
+    try {
+      const job = syncIntegrationAccountMock(syncMatch[1], body.max_games ?? 100, body.since, body.until);
+      return json(job, 202);
+    } catch (error) {
+      if (error instanceof MockIntegrationError) return errorJson(error.code, error.message, error.status, error.headers);
+      throw error;
+    }
+  }
+  const gamesListMatch = path.match(/\/integrations\/accounts\/([^/]+)\/games$/);
+  if (gamesListMatch && request.method === "GET") {
+    if (!getIntegrationAccountMock(gamesListMatch[1])) {
+      return errorJson("NOT_FOUND", "Account not found.", 404);
+    }
+    const url = new URL(request.url);
+    const page = parseInt(url.searchParams.get("page") ?? "1", 10);
+    const pageSize = Math.min(parseInt(url.searchParams.get("page_size") ?? "20", 10), 100);
+    const time_class = url.searchParams.get("time_class") ?? undefined;
+    const resultParam = url.searchParams.get("result") ?? undefined;
+    const colour = url.searchParams.get("colour") ?? undefined;
+    const rated = url.searchParams.get("rated") !== null ? url.searchParams.get("rated") === "true" : undefined;
+    const since = url.searchParams.get("since") ?? undefined;
+    const until = url.searchParams.get("until") ?? undefined;
+    const sort = url.searchParams.get("sort") ?? "played_at_desc";
+    const gamesResult = listIntegrationGamesMock(gamesListMatch[1], page, pageSize, { time_class, result: resultParam, colour, rated, since, until, sort });
+    return json(gamesResult);
+  }
+
   const game = path.match(/\/games\/([^/]+)$/);
   if (game) {
     const found = allGames().find((item) => item.id === game[1]);
