@@ -6,6 +6,8 @@ from app.models.explanation import Explanation
 from app.models.game import Game
 from app.models.game_move import GameMove
 from app.models.historical_candidate import HistoricalCandidate
+from app.models.integration_account import IntegrationAccount
+from app.models.integration_game import IntegrationGame
 from app.models.player_profile import PlayerProfile
 from app.models.position_analysis import PositionAnalysis
 from app.models.puzzle import Puzzle
@@ -27,4 +29,6 @@ __all__ = [
     "Recommendation",
     "AuditEvent",
     "HistoricalCandidate",
+    "IntegrationAccount",
+    "IntegrationGame",
 ]
