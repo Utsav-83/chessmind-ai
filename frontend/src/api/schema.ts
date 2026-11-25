@@ -266,7 +266,8 @@ export interface paths {
         /** List AI explanations for game positions */
         get: operations["listExplanations"];
         put?: never;
-        post?: never;
+        /** Start explanation generation for a position */
+        post: operations["startExplanation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -453,6 +454,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List connected platform accounts */
+        get: operations["listIntegrations"];
+        put?: never;
+        /** Connect a chess platform account */
+        post: operations["connectIntegrationAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get integration account details */
+        get: operations["getIntegrationAccount"];
+        put?: never;
+        post?: never;
+        /** Unlink a platform account */
+        delete: operations["deleteIntegrationAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/accounts/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync games from a connected platform account. If since is omitted, uses last_synced_at for incremental sync, or no lower bound on first sync. chess.com filtering is applied after fetching monthly archives. */
+        post: operations["syncIntegrationAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/accounts/{id}/games": {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+                time_class?: "bullet" | "blitz" | "rapid" | "daily" | "classical";
+                result?: "win" | "loss" | "draw";
+                colour?: "white" | "black";
+                rated?: boolean;
+                since?: string;
+                until?: string;
+                sort?: "played_at_desc" | "played_at_asc";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** List games from a connected platform account */
+        get: operations["listIntegrationGames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -507,7 +594,7 @@ export interface components {
                 /** @enum {string} */
                 status: "queued" | "running" | "completed" | "failed" | "cancelled";
                 /** @enum {string} */
-                job_type: "analysis" | "explain" | "puzzle_verify";
+                job_type: "analysis" | "explain" | "puzzle_verify" | "integration_sync";
                 settings_json: {
                     [key: string]: unknown;
                 };
@@ -608,7 +695,7 @@ export interface components {
             status: "queued" | "running" | "completed" | "failed" | "cancelled";
             progress: number;
             /** @enum {string} */
-            job_type: "analysis" | "explain" | "puzzle_verify";
+            job_type: "analysis" | "explain" | "puzzle_verify" | "integration_sync";
             settings_json: {
                 [key: string]: unknown;
             };
@@ -743,6 +830,95 @@ export interface components {
             round?: string | null;
             result?: string | null;
             pgn_ref: string;
+        };
+        IntegrationAccount: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            platform: "chess_com" | "lichess";
+            username: string;
+            platform_user_id: string;
+            profile: {
+                display_name: string | null;
+                country: string | null;
+                avatar_url: string | null;
+                title: string | null;
+                /** Format: date */
+                join_date: string | null;
+                /** Format: date-time */
+                last_online: string | null;
+                counts: {
+                    rated?: number;
+                    total?: number;
+                };
+            };
+            ratings: {
+                [key: string]: {
+                    rating: number;
+                    best?: number | null;
+                    record?: {
+                        win?: number;
+                        loss?: number;
+                        draw?: number;
+                    };
+                    provisional?: boolean | null;
+                    games?: number | null;
+                };
+            };
+            /** @enum {string} */
+            sync_status: "idle" | "syncing" | "completed" | "failed";
+            /** @enum {string|null} */
+            sync_error_code?: "USER_NOT_FOUND" | "RATE_LIMITED" | "PLATFORM_UNAVAILABLE" | "INVALID_RESPONSE" | "INTERNAL" | null;
+            imported_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_synced_at: string | null;
+            /**
+             * @description Always false - linking is not ownership-verified
+             * @default false
+             */
+            ownership_verified: boolean;
+        };
+        IntegrationAccountPage: {
+            items: components["schemas"]["IntegrationAccount"][];
+            pagination: components["schemas"]["PageMeta"];
+        };
+        IntegrationGame: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            game_id: string;
+            platform_game_id: string;
+            url: string;
+            time_control: string;
+            /** @enum {string} */
+            time_class: "bullet" | "blitz" | "rapid" | "daily" | "classical";
+            rated: boolean;
+            /** @enum {string} */
+            result: "win" | "loss" | "draw";
+            /** @enum {string} */
+            colour: "white" | "black";
+            opponent: {
+                name: string;
+                rating: number | null;
+            };
+            /** Format: date-time */
+            played_at: string;
+            opening?: string | null;
+            eco?: string | null;
+            termination?: string | null;
+        };
+        IntegrationGamePage: {
+            items: components["schemas"]["IntegrationGame"][];
+            pagination: components["schemas"]["PageMeta"];
+        };
+        IntegrationSyncResult: {
+            fetched: number;
+            imported: number;
+            duplicates: number;
+            skipped_invalid: number;
+            skipped_variant: number;
         };
     };
     responses: {
@@ -902,6 +1078,51 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Recommendation"][];
+            };
+        };
+        /** @description Integration account */
+        IntegrationAccount: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["IntegrationAccount"];
+            };
+        };
+        /** @description Integration accounts page */
+        IntegrationAccountPage: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["IntegrationAccountPage"];
+            };
+        };
+        /** @description Integration game */
+        IntegrationGame: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["IntegrationGame"];
+            };
+        };
+        /** @description Integration games page */
+        IntegrationGamePage: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["IntegrationGamePage"];
+            };
+        };
+        /** @description Integration sync result */
+        IntegrationSyncResult: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["IntegrationSyncResult"];
             };
         };
     };
@@ -1322,6 +1543,28 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    startExplanation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    position_analysis_id: string;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["Job"];
+            default: components["responses"]["Error"];
+        };
+    };
     retryExplanation: {
         parameters: {
             query?: never;
@@ -1497,6 +1740,311 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["RecommendationList"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listIntegrations: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of integration accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationAccountPage"];
+                };
+            };
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    connectIntegrationAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    platform: "chess_com" | "lichess";
+                    username: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["IntegrationAccount"];
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Platform user not found (code USER_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account already linked (code ALREADY_LINKED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (code INVALID_USERNAME) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (code RATE_LIMITED) */
+            429: {
+                headers: {
+                    /** @description Seconds until retry allowed */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Platform unavailable (code PLATFORM_UNAVAILABLE) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getIntegrationAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["IntegrationAccount"];
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account not found (code NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteIntegrationAccount: {
+        parameters: {
+            query?: {
+                delete_games?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account unlinked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account not found (code NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    syncIntegrationAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @default 100 */
+                    max_games?: number;
+                    /** Format: date-time */
+                    since?: string;
+                    /** Format: date-time */
+                    until?: string;
+                    filters?: {
+                        /** @enum {string} */
+                        time_class?: "bullet" | "blitz" | "rapid" | "daily" | "classical";
+                        rated?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["Job"];
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account not found (code NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sync already in progress (code SYNC_IN_PROGRESS) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (code INVALID_RANGE until <= since) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (code RATE_LIMITED) */
+            429: {
+                headers: {
+                    /** @description Seconds until retry allowed */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listIntegrationGames: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+                time_class?: "bullet" | "blitz" | "rapid" | "daily" | "classical";
+                result?: "win" | "loss" | "draw";
+                colour?: "white" | "black";
+                rated?: boolean;
+                since?: string;
+                until?: string;
+                sort?: "played_at_desc" | "played_at_asc";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["IntegrationGamePage"];
+            /** @description Not authenticated (code UNAUTHENTICATED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account not found (code NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

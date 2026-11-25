@@ -15,6 +15,7 @@ tags:
   - {name: puzzles}
   - {name: learning}
   - {name: historical}
+  - {name: integrations}
   - {name: health}
 paths:
   /api/v1/health:
@@ -317,6 +318,138 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/RecommendationList'}
         default: {$ref: '#/components/responses/Error'}
+
+  /api/v1/integrations/accounts:
+    get:
+      tags: [integrations]
+      operationId: listIntegrations
+      summary: "List connected platform accounts"
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/PageSize'}
+      responses:
+        '200':
+          description: "List of integration accounts"
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IntegrationAccountPage'}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [integrations]
+      operationId: connectIntegrationAccount
+      summary: "Connect a chess platform account"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, username]
+              properties:
+                platform: {type: string, enum: [chess_com, lichess]}
+                username: {type: string, minLength: 2, maxLength: 30, pattern: '^[A-Za-z0-9_-]+$'}
+      responses:
+        '201': {$ref: '#/components/responses/IntegrationAccount'}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: "Platform user not found (code USER_NOT_FOUND)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {description: "Account already linked (code ALREADY_LINKED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {description: "Validation error (code INVALID_USERNAME)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {description: "Rate limited (code RATE_LIMITED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}, headers: {Retry-After: {schema: {type: integer}, description: "Seconds until retry allowed"}}}
+        '502': {description: "Platform unavailable (code PLATFORM_UNAVAILABLE)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        default: {$ref: '#/components/responses/Error'}
+
+  /api/v1/integrations/accounts/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [integrations]
+      operationId: getIntegrationAccount
+      summary: "Get integration account details"
+      responses:
+        '200': {$ref: '#/components/responses/IntegrationAccount'}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: "Account not found (code NOT_FOUND)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [integrations]
+      operationId: deleteIntegrationAccount
+      summary: "Unlink a platform account"
+      parameters:
+        - name: delete_games
+          in: query
+          schema: {type: boolean, default: false}
+      responses:
+        '204': {description: "Account unlinked"}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: "Account not found (code NOT_FOUND)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        default: {$ref: '#/components/responses/Error'}
+
+  /api/v1/integrations/accounts/{id}/sync:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [integrations]
+      operationId: syncIntegrationAccount
+      summary: "Sync games from a connected platform account. If since is omitted, uses last_synced_at for incremental sync, or no lower bound on first sync. chess.com filtering is applied after fetching monthly archives."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                max_games: {type: integer, minimum: 1, maximum: 500, default: 100}
+                since: {type: string, format: date-time}
+                until: {type: string, format: date-time}
+                filters:
+                  type: object
+                  properties:
+                    time_class: {type: string, enum: [bullet, blitz, rapid, daily, classical]}
+                    rated: {type: boolean}
+      responses:
+        '202': {$ref: '#/components/responses/Job'}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: "Account not found (code NOT_FOUND)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {description: "Sync already in progress (code SYNC_IN_PROGRESS)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {description: "Validation error (code INVALID_RANGE until <= since)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {description: "Rate limited (code RATE_LIMITED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}, headers: {Retry-After: {schema: {type: integer}, description: "Seconds until retry allowed"}}}
+        default: {$ref: '#/components/responses/Error'}
+
+  /api/v1/integrations/accounts/{id}/games:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+      - {$ref: '#/components/parameters/Page'}
+      - {$ref: '#/components/parameters/PageSize'}
+      - name: time_class
+        in: query
+        schema: {type: string, enum: [bullet, blitz, rapid, daily, classical]}
+      - name: result
+        in: query
+        schema: {type: string, enum: [win, loss, draw]}
+      - name: colour
+        in: query
+        schema: {type: string, enum: [white, black]}
+      - name: rated
+        in: query
+        schema: {type: boolean}
+      - name: since
+        in: query
+        schema: {type: string, format: date-time}
+      - name: until
+        in: query
+        schema: {type: string, format: date-time}
+      - name: sort
+        in: query
+        schema: {type: string, enum: [played_at_desc, played_at_asc], default: played_at_desc}
+    get:
+      tags: [integrations]
+      operationId: listIntegrationGames
+      summary: "List games from a connected platform account"
+      responses:
+        '200': {$ref: '#/components/responses/IntegrationGamePage'}
+        '401': {description: "Not authenticated (code UNAUTHENTICATED)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: "Account not found (code NOT_FOUND)", content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        default: {$ref: '#/components/responses/Error'}
+
 components:
   securitySchemes:
     cookieAuth: {type: apiKey, in: cookie, name: chessmind_session}
@@ -369,7 +502,7 @@ components:
               id: {type: string, format: uuid}
               game_id: {type: string, format: uuid}
               status: {type: string, enum: [queued, running, completed, failed, cancelled]}
-              job_type: {type: string, enum: [analysis, explain, puzzle_verify]}
+              job_type: {type: string, enum: [analysis, explain, puzzle_verify, integration_sync]}
               settings_json: {type: object, additionalProperties: true}
               engine_name: {type: [string, 'null']}
               engine_version: {type: [string, 'null']}
@@ -398,7 +531,7 @@ components:
         - {type: object, required: [perspective, cp], properties: {perspective: {const: white}, cp: {type: integer}, mate_in: false}}
         - {type: object, required: [perspective, mate_in], properties: {perspective: {const: white}, mate_in: {type: integer}, cp: false}}
     PositionAnalysis: {type: object, required: [id, game_id, ply, fen, eval_before, eval_after, label, is_critical, mock], properties: {id: {type: string, format: uuid}, game_id: {type: string, format: uuid}, ply: {type: integer}, fen: {type: string}, played_move: {type: [string, 'null']}, eval_before: {$ref: '#/components/schemas/Evaluation'}, eval_after: {$ref: '#/components/schemas/Evaluation'}, eval_loss: {type: [number, 'null']}, best_move: {type: [string, 'null']}, pv: {type: array, items: {type: string}}, depth: {type: integer}, nodes: {type: integer}, label: {type: string}, is_critical: {type: boolean}, mock: {const: true}}}
-    Job: {type: object, required: [id, game_id, status, progress, job_type, settings_json, mock], properties: {id: {type: string, format: uuid}, game_id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, status: {type: string, enum: [queued, running, completed, failed, cancelled]}, progress: {type: number, minimum: 0, maximum: 1}, job_type: {type: string, enum: [analysis, explain, puzzle_verify]}, settings_json: {type: object, additionalProperties: true}, engine_name: {type: [string, 'null']}, engine_version: {type: [string, 'null']}, depth: {type: [integer, 'null']}, time_limit_ms: {type: [integer, 'null']}, multipv: {type: [integer, 'null']}, error: {type: [string, 'null']}, created_at: {type: string, format: date-time}, started_at: {type: [string, 'null'], format: date-time}, finished_at: {type: [string, 'null'], format: date-time}, mock: {const: true}}}
+    Job: {type: object, required: [id, game_id, status, progress, job_type, settings_json, mock], properties: {id: {type: string, format: uuid}, game_id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, status: {type: string, enum: [queued, running, completed, failed, cancelled]}, progress: {type: number, minimum: 0, maximum: 1}, job_type: {type: string, enum: [analysis, explain, puzzle_verify, integration_sync]}, settings_json: {type: object, additionalProperties: true}, engine_name: {type: [string, 'null']}, engine_version: {type: [string, 'null']}, depth: {type: [integer, 'null']}, time_limit_ms: {type: [integer, 'null']}, multipv: {type: [integer, 'null']}, error: {type: [string, 'null']}, created_at: {type: string, format: date-time}, started_at: {type: [string, 'null'], format: date-time}, finished_at: {type: [string, 'null'], format: date-time}, mock: {const: true}}}
     Explanation: {type: object, required: [id, position_analysis_id, model_name, prompt_version, explanation_json, validation_status], properties: {id: {type: string, format: uuid}, position_analysis_id: {type: string, format: uuid}, model_name: {type: string}, prompt_version: {type: string}, explanation_json: {type: object, required: [engine_facts, coaching], properties: {engine_facts: {type: object, required: [played_move, best_move, pv, eval_before, eval_after, eval_loss, label, ply], properties: {played_move: {type: [string, 'null']}, best_move: {type: [string, 'null']}, pv: {type: array, items: {type: string}}, eval_before: {type: string}, eval_after: {type: string}, eval_loss: {type: [number, 'null']}, label: {type: string}, ply: {type: integer}}}, coaching: {type: object, required: [summary], properties: {summary: {type: string}, error: {type: string}, retryable: {type: boolean}, retry: {type: boolean}, reason_played_move_is_weak: {type: string}, best_move_idea: {type: string}, concept: {type: string}, pv_explanation: {type: string}, confidence: {type: string}, caveats: {type: string}, is_template: {type: boolean}}}}}, validation_status: {type: string}}}
     ExplanationPage: {type: object, required: [items, pagination], properties: {items: {type: array, items: {$ref: '#/components/schemas/Explanation'}}, pagination: {$ref: '#/components/schemas/PageMeta'}}}
     Puzzle: {type: object, required: [id, fen, side_to_move, theme, difficulty, verification_status, mock], properties: {id: {type: string, format: uuid}, source_game_id: {type: [string, 'null'], format: uuid}, source_position_id: {type: [string, 'null'], format: uuid}, owner_user_id: {type: [string, 'null'], format: uuid}, fen: {type: string}, side_to_move: {type: string, enum: [white, black]}, theme: {type: string}, difficulty: {type: string, enum: [easy, medium, hard]}, verification_status: {type: string}, mock: {const: true}}}
@@ -406,6 +539,114 @@ components:
     Profile: {type: object, required: [theme_stats_json, confidence_json], properties: {user_id: {type: string, format: uuid}, theme_stats_json: {type: object, additionalProperties: true}, confidence_json: {type: object, additionalProperties: true}, updated_at: {type: string, format: date-time}, recommendations: {type: array, items: {type: object}}}}
     Recommendation: {type: object, required: [id, theme, reason, priority, status], properties: {id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, puzzle_id: {type: [string, 'null'], format: uuid}, theme: {type: string}, reason: {type: string}, priority: {type: integer}, status: {type: string}}}
     Candidate: {type: object, required: [id, source_name, source_ref, white, black, pgn_ref], properties: {id: {type: string, format: uuid}, source_name: {type: string}, source_ref: {type: string}, white: {type: string}, black: {type: string}, event: {type: [string, 'null']}, played_at: {type: [string, 'null'], format: date}, round: {type: [string, 'null']}, result: {type: [string, 'null']}, pgn_ref: {type: string}}}
+
+    IntegrationAccount:
+      type: object
+      required: [id, platform, username, platform_user_id, profile, ratings, sync_status, imported_count, created_at, last_synced_at, ownership_verified]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        platform: {type: string, enum: [chess_com, lichess]}
+        username: {type: string}
+        platform_user_id: {type: string}
+        profile:
+          type: object
+          required: [display_name, country, avatar_url, title, join_date, last_online, counts]
+          additionalProperties: false
+          properties:
+            display_name: {type: [string, 'null']}
+            country: {type: [string, 'null']}
+            avatar_url: {type: [string, 'null']}
+            title: {type: [string, 'null']}
+            join_date: {type: [string, 'null'], format: date}
+            last_online: {type: [string, 'null'], format: date-time}
+            counts:
+              type: object
+              additionalProperties: false
+              properties:
+                rated: {type: integer}
+                total: {type: integer}
+        ratings:
+          type: object
+          additionalProperties: false
+          patternProperties:
+            '^(bullet|blitz|rapid|daily|classical)$':
+              type: object
+              required: [rating]
+              additionalProperties: false
+              properties:
+                rating: {type: integer}
+                best: {type: [integer, 'null']}
+                record:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    win: {type: integer}
+                    loss: {type: integer}
+                    draw: {type: integer}
+                provisional: {type: [boolean, 'null']}
+                games: {type: [integer, 'null']}
+        sync_status: {type: string, enum: [idle, syncing, completed, failed]}
+        sync_error_code: {type: [string, 'null'], enum: [USER_NOT_FOUND, RATE_LIMITED, PLATFORM_UNAVAILABLE, INVALID_RESPONSE, INTERNAL]}
+        imported_count: {type: integer}
+        created_at: {type: string, format: date-time}
+        last_synced_at: {type: [string, 'null'], format: date-time}
+        ownership_verified:
+          type: boolean
+          description: "Always false - linking is not ownership-verified"
+          default: false
+
+    IntegrationAccountPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/IntegrationAccount'}}
+        pagination: {$ref: '#/components/schemas/PageMeta'}
+
+    IntegrationGame:
+      type: object
+      required: [id, game_id, platform_game_id, url, time_control, time_class, rated, result, colour, opponent, played_at]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        game_id: {type: string, format: uuid}
+        platform_game_id: {type: string}
+        url: {type: string}
+        time_control: {type: string}
+        time_class: {type: string, enum: [bullet, blitz, rapid, daily, classical]}
+        rated: {type: boolean}
+        result: {type: string, enum: [win, loss, draw]}
+        colour: {type: string, enum: [white, black]}
+        opponent:
+          type: object
+          required: [name, rating]
+          additionalProperties: false
+          properties:
+            name: {type: string}
+            rating: {type: [integer, 'null']}
+        played_at: {type: string, format: date-time}
+        opening: {type: [string, 'null']}
+        eco: {type: [string, 'null']}
+        termination: {type: [string, 'null']}
+
+    IntegrationGamePage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/IntegrationGame'}}
+        pagination: {$ref: '#/components/schemas/PageMeta'}
+
+    IntegrationSyncResult:
+      type: object
+      required: [fetched, imported, duplicates, skipped_invalid, skipped_variant]
+      additionalProperties: false
+      properties:
+        fetched: {type: integer}
+        imported: {type: integer}
+        duplicates: {type: integer}
+        skipped_invalid: {type: integer}
+        skipped_variant: {type: integer}
+
   responses:
     Error: {description: Error response, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Health: {description: Service health, content: {application/json: {schema: {type: object, required: [status, database], properties: {status: {type: string}, database: {type: string}, worker_heartbeat_age_seconds: {type: [number, 'null']}}}}}}
@@ -423,3 +664,8 @@ components:
     Attempt: {description: Puzzle attempt, content: {application/json: {schema: {$ref: '#/components/schemas/Attempt'}}}}
     Profile: {description: Learning profile, content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}}
     RecommendationList: {description: Recommendations, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Recommendation'}}}}}
+    IntegrationAccount: {description: Integration account, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationAccount'}}}}
+    IntegrationAccountPage: {description: Integration accounts page, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationAccountPage'}}}}
+    IntegrationGame: {description: Integration game, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationGame'}}}}
+    IntegrationGamePage: {description: Integration games page, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationGamePage'}}}}
+    IntegrationSyncResult: {description: Integration sync result, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationSyncResult'}}}}
