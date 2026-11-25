@@ -8,6 +8,7 @@ import asyncio
 import os
 import shlex
 import signal
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Optional
 
@@ -116,7 +117,7 @@ class StockfishProcess:
 
         # Start background line reader
         self._reader_task = asyncio.create_task(self._line_reader())
-        
+
         await self._handshake()
         await self._configure()
         self._started = True
@@ -134,13 +135,13 @@ class StockfishProcess:
         finally:
             self._closed = True
 
-    async def _read_line(self) -> Optional[str]:
+    async def _read_line(self) -> str | None:
         """Read next line from the queue, or None if closed."""
         if self._closed and self._lines.empty():
             return None
         try:
             return await asyncio.wait_for(self._lines.get(), timeout=30.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return None
 
     async def _handshake(self) -> None:
@@ -166,7 +167,7 @@ class StockfishProcess:
         if self.config.multipv > 1:
             self._stdin.write(f"setoption name MultiPV value {self.config.multipv}\n".encode())
         await self._stdin.drain()
-        
+
         # Wait for "readyok" after isready
         self._stdin.write(b"isready\n")
         await self._stdin.drain()
@@ -183,9 +184,9 @@ class StockfishProcess:
         self._stdin.write(f"{cmd}\n".encode())
         await self._stdin.drain()
 
-    async def _read_until(self, stop_predicate) -> list[str]:
+    async def _read_until(self, stop_predicate: Callable[[str], bool]) -> list[str]:
         """Read lines until stop_predicate(line) is True.
-        
+
         Returns all lines read (including the one that matched).
         """
         lines = []
