@@ -37,7 +37,6 @@ class IntegrationAccount(Base, UUIDMixin, TimestampMixin):
 
     __tablename__ = "integration_accounts"
     __table_args__ = (
-        Index("ix_integration_accounts_user_id", "user_id"),
         Index("ix_integration_accounts_sync_status", "sync_status"),
         Index(
             "uq_integration_accounts_user_platform_username",
@@ -48,6 +47,8 @@ class IntegrationAccount(Base, UUIDMixin, TimestampMixin):
         ),
     )
 
+    # index=True → ix_<table>_<column> = ix_integration_accounts_user_id
+    # (same name as migration aece323e57a5; do not also declare it in __table_args__)
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )

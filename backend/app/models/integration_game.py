@@ -34,10 +34,9 @@ class IntegrationGame(Base, UUIDMixin, TimestampMixin):
     """Game imported from a linked platform account."""
 
     __tablename__ = "integration_games"
+    # Single-column ix_* indexes come only from index=True on the columns below
+    # (same names as migration aece323e57a5); do not also declare them here.
     __table_args__ = (
-        Index("ix_integration_games_account_id", "account_id"),
-        Index("ix_integration_games_played_at", "played_at"),
-        Index("ix_integration_games_time_class", "time_class"),
         Index(
             "uq_integration_games_account_platform_game",
             "account_id",
