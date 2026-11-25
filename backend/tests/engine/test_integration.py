@@ -66,16 +66,18 @@ class TestEngineIntegration:
 
     @pytest.mark.asyncio
     async def test_mate_in_one(self, config: EngineConfig) -> None:
-        """Test position with mate in 1."""
-        # 7k/5Q2/6K1/8/8/8/8/8 b - - 0 1 -> Black to move, Qh7#
-        board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
+        """Test position with mate in 1 (fool's mate pattern, black to move)."""
+        # rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2
+        # Black to move; only mate is Qh4# (d8h4)
+        board = chess.Board(
+            "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"
+        )
         config.validate()
         result = await analyze_position(board, config=config, depth=10)
 
-        assert result.info.score_mate is not None
-        # Black is to move, White has mating threat
-        # Best move for Black should delay mate
-        assert result.bestmove.move != ""
+        # Side to move (black) delivers mate in 1 → positive mate score
+        assert result.info.score_mate == 1
+        assert result.bestmove.move == "d8h4"
 
     @pytest.mark.asyncio
     async def test_stalemate_position(self, config: EngineConfig) -> None:
