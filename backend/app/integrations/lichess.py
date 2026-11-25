@@ -1,8 +1,9 @@
 """Lichess platform client implementation."""
 
 import json
-from datetime import datetime, timezone
-from typing import AsyncIterator, Literal, Optional
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from typing import Literal
 from urllib.parse import quote
 
 import httpx
@@ -29,7 +30,7 @@ class LichessClient(PlatformClient):
     platform: Literal["lichess"] = "lichess"
 
     def __init__(
-        self, http_client: httpx.AsyncClient, contact_email: str, token: Optional[str] = None
+        self, http_client: httpx.AsyncClient, contact_email: str, token: str | None = None
     ):
         super().__init__(http_client, contact_email)
         self.token = token
@@ -68,12 +69,12 @@ class LichessClient(PlatformClient):
         created_at = data.get("createdAt")
         join_date = None
         if created_at:
-            join_date = datetime.fromtimestamp(created_at / 1000, tz=timezone.utc)
+            join_date = datetime.fromtimestamp(created_at / 1000, tz=UTC)
 
         last_online = data.get("seenAt")
         last_online_dt = None
         if last_online:
-            last_online_dt = datetime.fromtimestamp(last_online / 1000, tz=timezone.utc)
+            last_online_dt = datetime.fromtimestamp(last_online / 1000, tz=UTC)
 
         counts = data.get("count", {})
         rated_count = sum(p.get("games", 0) for p in perfs.values() if not p.get("prov"))
@@ -136,11 +137,11 @@ class LichessClient(PlatformClient):
         self,
         username: str,
         *,
-        since: Optional[datetime] = None,
-        until: Optional[datetime] = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
         max_games: int = 500,
-        time_class: Optional[TimeClass] = None,
-        rated: Optional[bool] = None,
+        time_class: TimeClass | None = None,
+        rated: bool | None = None,
     ) -> AsyncIterator[PlatformGame]:
         """Iterate over Lichess games via NDJSON stream."""
         if not self._validate_username(username):
@@ -215,7 +216,7 @@ class LichessClient(PlatformClient):
                 except Exception:
                     continue
 
-    def _parse_game(self, game_data: dict, username: str) -> Optional[PlatformGame]:
+    def _parse_game(self, game_data: dict, username: str) -> PlatformGame | None:
         """Parse Lichess game data into normalized PlatformGame."""
         try:
             variant = game_data.get("variant", "standard")
@@ -252,9 +253,9 @@ class LichessClient(PlatformClient):
 
             created_at = game_data.get("createdAt")
             played_at = (
-                datetime.fromtimestamp(created_at / 1000, tz=timezone.utc)
+                datetime.fromtimestamp(created_at / 1000, tz=UTC)
                 if created_at
-                else datetime.now(timezone.utc)
+                else datetime.now(UTC)
             )
 
             opening = None

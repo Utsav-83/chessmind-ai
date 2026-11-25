@@ -4,7 +4,8 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum as SQLEnum, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
@@ -78,4 +79,7 @@ class IntegrationGame(Base, UUIDMixin, TimestampMixin):
     game = relationship("Game", back_populates="integration_games", lazy="selectin")
 
     def __repr__(self) -> str:
-        return f"<IntegrationGame(id={self.id}, platform_game_id={self.platform_game_id}, result={self.result})>"
+        return (
+            f"<IntegrationGame(id={self.id}, platform_game_id={self.platform_game_id}, "
+            f"result={self.result})>"
+        )

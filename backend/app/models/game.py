@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Date, ForeignKey, Index, String, Text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -49,6 +49,7 @@ class Game(Base, UUIDMixin, TimestampMixin):
     moves = relationship(
         "GameMove", back_populates="game", lazy="selectin", order_by="GameMove.ply"
     )
+    integration_games = relationship("IntegrationGame", back_populates="game", lazy="dynamic")
 
     def __repr__(self) -> str:
         return (

@@ -1,8 +1,8 @@
 """Integration service: manages platform connections and game imports."""
 
 import uuid
-from datetime import datetime, timezone
-from typing import List, Literal, Optional
+from datetime import UTC, datetime
+from typing import Literal
 
 import httpx
 from sqlalchemy import delete, func, select, update
@@ -20,17 +20,22 @@ from app.integrations.client import (
     UserNotFound,
 )
 from app.integrations.lichess import LichessClient
-from app.models.game import Game, SourceType, UserColor
+from app.models.game import Game, UserColor
 from app.models.integration_account import (
     IntegrationAccount,
-    Platform,
     SyncErrorCode,
     SyncStatus,
 )
 from app.models.integration_game import (
     Colour as IGColour,
+)
+from app.models.integration_game import (
     IntegrationGame,
+)
+from app.models.integration_game import (
     Result as IGResult,
+)
+from app.models.integration_game import (
     TimeClass as IGTimeClass,
 )
 from app.services.game import GameService
@@ -143,7 +148,7 @@ class IntegrationService:
         await self.db.refresh(account)
         return account
 
-    async def list_accounts(self, user_id: uuid.UUID) -> List[IntegrationAccount]:
+    async def list_accounts(self, user_id: uuid.UUID) -> list[IntegrationAccount]:
         """List user's connected platform accounts."""
         result = await self.db.execute(
             select(IntegrationAccount).where(IntegrationAccount.user_id == user_id)
@@ -152,7 +157,7 @@ class IntegrationService:
 
     async def get_account(
         self, account_id: uuid.UUID, user_id: uuid.UUID
-    ) -> Optional[IntegrationAccount]:
+    ) -> IntegrationAccount | None:
         """Get integration account by ID."""
         result = await self.db.execute(
             select(IntegrationAccount).where(
@@ -202,10 +207,10 @@ class IntegrationService:
         account_id: uuid.UUID,
         user_id: uuid.UUID,
         max_games: int = 100,
-        since: Optional[datetime] = None,
-        until: Optional[datetime] = None,
-        time_class: Optional[str] = None,
-        rated: Optional[bool] = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        time_class: str | None = None,
+        rated: bool | None = None,
     ) -> IntegrationAccount:
         """Sync games from a connected platform account."""
         account = await self.get_account(account_id, user_id)
@@ -299,7 +304,7 @@ class IntegrationService:
                         index_elements=["account_id", "platform_game_id"]
                     )
                 )
-                if result.rowcount == 0:
+                if getattr(result, "rowcount", 0) == 0:
                     duplicates += 1
                     continue
 
@@ -309,7 +314,7 @@ class IntegrationService:
             account.sync_status = SyncStatus.COMPLETED
             account.sync_error_code = None
             account.imported_count += games_imported
-            account.last_synced_at = datetime.now(timezone.utc)
+            account.last_synced_at = datetime.now(UTC)
             await self.db.commit()
 
             await audit_log(
@@ -357,14 +362,14 @@ class IntegrationService:
         user_id: uuid.UUID,
         page: int = 1,
         page_size: int = 20,
-        time_class: Optional[str] = None,
-        result: Optional[str] = None,
-        colour: Optional[str] = None,
-        rated: Optional[bool] = None,
-        since: Optional[datetime] = None,
-        until: Optional[datetime] = None,
+        time_class: str | None = None,
+        result: str | None = None,
+        colour: str | None = None,
+        rated: bool | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
         sort: str = "played_at_desc",
-    ) -> tuple[List[IntegrationGame], int]:
+    ) -> tuple[list[IntegrationGame], int]:
         """List games from a connected platform account."""
         account = await self.get_account(account_id, user_id)
         if not account:

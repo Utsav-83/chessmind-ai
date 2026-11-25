@@ -7,13 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.api.v1.analysis import jobs_router as analysis_jobs_router
+from app.api.v1.analysis import router as analysis_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.coach import router as coach_router
+from app.api.v1.explanations import retry_router as explanations_retry_router
+from app.api.v1.explanations import router as explanations_router
 from app.api.v1.games import router as games_router
 from app.api.v1.health import router as health_router
 from app.api.v1.users import router as users_router
-from app.api.v1.analysis import router as analysis_router
-from app.api.v1.explanations import router as explanations_router
-from app.api.v1.coach import router as coach_router
 from app.core.config import DEFAULT_SECRET_KEY, get_settings
 from app.core.database import close_db, init_db
 from app.core.exceptions import (
@@ -99,7 +101,9 @@ app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(users_router, prefix=settings.API_PREFIX)
 app.include_router(games_router, prefix=settings.API_PREFIX)
 app.include_router(analysis_router, prefix=settings.API_PREFIX)
+app.include_router(analysis_jobs_router, prefix=settings.API_PREFIX)
 app.include_router(explanations_router, prefix=settings.API_PREFIX)
+app.include_router(explanations_retry_router, prefix=settings.API_PREFIX)
 app.include_router(coach_router, prefix=settings.API_PREFIX)
 
 

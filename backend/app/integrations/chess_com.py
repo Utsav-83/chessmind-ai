@@ -1,8 +1,8 @@
 """Chess.com platform client implementation."""
 
-import json
-from datetime import datetime, timezone
-from typing import AsyncIterator, Literal, Optional
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from typing import Literal
 from urllib.parse import quote
 
 import httpx
@@ -14,10 +14,7 @@ from app.integrations.client import (
     PlatformGame,
     PlatformProfile,
     PlatformRatings,
-    PlatformUnavailable,
-    RateLimited,
     TimeClass,
-    UserNotFound,
 )
 
 
@@ -115,11 +112,11 @@ class ChessComClient(PlatformClient):
         self,
         username: str,
         *,
-        since: Optional[datetime] = None,
-        until: Optional[datetime] = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
         max_games: int = 500,
-        time_class: Optional[TimeClass] = None,
-        rated: Optional[bool] = None,
+        time_class: TimeClass | None = None,
+        rated: bool | None = None,
     ) -> AsyncIterator[PlatformGame]:
         """Iterate over Chess.com games from monthly archives."""
         if not self._validate_username(username):
@@ -141,7 +138,7 @@ class ChessComClient(PlatformClient):
                 parts = archive_url.rstrip("/").split("/")
                 year = int(parts[-2])
                 month = int(parts[-1])
-                archive_dt = datetime(year, month, 1, tzinfo=timezone.utc)
+                archive_dt = datetime(year, month, 1, tzinfo=UTC)
 
                 if since and archive_dt.replace(day=28) < since:
                     continue
@@ -190,7 +187,7 @@ class ChessComClient(PlatformClient):
                 except Exception:
                     continue
 
-    def _parse_game(self, game_data: dict, username: str) -> Optional[PlatformGame]:
+    def _parse_game(self, game_data: dict, username: str) -> PlatformGame | None:
         """Parse Chess.com game data into normalized PlatformGame."""
         try:
             rules = game_data.get("rules", "").lower()
@@ -225,9 +222,9 @@ class ChessComClient(PlatformClient):
 
             end_time = game_data.get("end_time")
             played_at = (
-                datetime.fromtimestamp(end_time, tz=timezone.utc)
+                datetime.fromtimestamp(end_time, tz=UTC)
                 if end_time
-                else datetime.now(timezone.utc)
+                else datetime.now(UTC)
             )
 
             return PlatformGame(
@@ -279,14 +276,14 @@ class ChessComClient(PlatformClient):
             return "draw"
         return "draw"
 
-    def _parse_join_date(self, joined: Optional[int]) -> Optional[datetime]:
+    def _parse_join_date(self, joined: int | None) -> datetime | None:
         """Parse join date from Unix timestamp."""
         if joined is None:
             return None
-        return datetime.fromtimestamp(joined, tz=timezone.utc)
+        return datetime.fromtimestamp(joined, tz=UTC)
 
-    def _parse_last_online(self, last_online: Optional[int]) -> Optional[datetime]:
+    def _parse_last_online(self, last_online: int | None) -> datetime | None:
         """Parse last online from Unix timestamp."""
         if last_online is None:
             return None
-        return datetime.fromtimestamp(last_online, tz=timezone.utc)
+        return datetime.fromtimestamp(last_online, tz=UTC)

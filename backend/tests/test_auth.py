@@ -26,6 +26,7 @@ from app.models import (
     AuditEvent,
     Base,
     Game,
+    IntegrationAccount,
     PlayerProfile,
     Puzzle,
     PuzzleAttempt,
@@ -49,6 +50,7 @@ SEEDED_USER_SCOPED_TABLES = {
     "player_profiles",
     "recommendations",
     "audit_events",
+    "integration_accounts",
 }
 
 
@@ -421,7 +423,18 @@ class TestDeletionCompleteness:
         recommendation = Recommendation(
             user_id=uid, theme="fork", reason="practise forks", priority=1
         )
-        db_session.add_all([attempt, recommendation])
+        integration = IntegrationAccount(
+            user_id=uid,
+            platform="chess_com",
+            username="alice_platform",
+            platform_user_id="pid_alice",
+            profile={},
+            ratings={},
+            sync_status="idle",
+            imported_count=0,
+            ownership_verified=False,
+        )
+        db_session.add_all([attempt, recommendation, integration])
         await db_session.flush()
 
         # The register call already wrote an audit_events row for this user

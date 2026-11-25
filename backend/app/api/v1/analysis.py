@@ -1,29 +1,26 @@
 """Analysis API routes."""
 
 import uuid
-from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import get_current_user, get_db
-from app.models.analysis_job import AnalysisJob, JobStatus, JobType
+from app.models.analysis_job import JobStatus, JobType
 from app.models.game import Game
 from app.models.position_analysis import PositionAnalysis
 from app.services.analysis import create_analysis_service
-from app.services.explanation import create_explanation_service
 from app.services.job_queue import JobQueue
 
 router = APIRouter(prefix="/games", tags=["analysis"])
 
 
 class StartAnalysisRequest(BaseModel):
-    depth: Optional[int] = Field(default=None, ge=1, le=30)
-    multipv: Optional[int] = Field(default=None, ge=1, le=3)
-    plies: Optional[list[int]] = Field(default=None)
+    depth: int | None = Field(default=None, ge=1, le=30)
+    multipv: int | None = Field(default=None, ge=1, le=3)
+    plies: list[int] | None = Field(default=None)
 
 
 class JobResponse(BaseModel):
@@ -34,15 +31,15 @@ class JobResponse(BaseModel):
     progress: float
     job_type: str
     settings_json: dict
-    engine_name: Optional[str] = None
-    engine_version: Optional[str] = None
-    depth: Optional[int] = None
-    time_limit_ms: Optional[int] = None
-    multipv: Optional[int] = None
-    error: Optional[str] = None
+    engine_name: str | None = None
+    engine_version: str | None = None
+    depth: int | None = None
+    time_limit_ms: int | None = None
+    multipv: int | None = None
+    error: str | None = None
     created_at: str
-    started_at: Optional[str] = None
-    finished_at: Optional[str] = None
+    started_at: str | None = None
+    finished_at: str | None = None
 
 
 class PositionResponse(BaseModel):
@@ -50,13 +47,13 @@ class PositionResponse(BaseModel):
     game_id: uuid.UUID
     ply: int
     fen: str
-    played_move: Optional[str] = None
-    eval_before_cp: Optional[int] = None
-    eval_before_mate: Optional[int] = None
-    eval_after_cp: Optional[int] = None
-    eval_after_mate: Optional[int] = None
-    eval_loss: Optional[float] = None
-    best_move: Optional[str] = None
+    played_move: str | None = None
+    eval_before_cp: int | None = None
+    eval_before_mate: int | None = None
+    eval_after_cp: int | None = None
+    eval_after_mate: int | None = None
+    eval_loss: float | None = None
+    best_move: str | None = None
     pv: list[str]
     depth: int
     nodes: int
@@ -159,7 +156,13 @@ async def start_explanation(
     if pos is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error": {"code": "NOT_FOUND", "message": "Position analysis not found", "request_id": ""}},
+            detail={
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Position analysis not found",
+                    "request_id": "",
+                }
+            },
         )
 
     job_queue = JobQueue(db)
@@ -323,7 +326,13 @@ async def retry_analysis_job(
     if job.status != JobStatus.FAILED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "INVALID_STATE", "message": "Only failed jobs can be retried", "request_id": ""}},
+            detail={
+                "error": {
+                    "code": "INVALID_STATE",
+                    "message": "Only failed jobs can be retried",
+                    "request_id": "",
+                }
+            },
         )
 
     # Reset job to queued
@@ -384,14 +393,26 @@ async def cancel_analysis_job(
     if job.status not in (JobStatus.QUEUED, JobStatus.RUNNING):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "INVALID_STATE", "message": "Only queued or running jobs can be cancelled", "request_id": ""}},
+            detail={
+                "error": {
+                    "code": "INVALID_STATE",
+                    "message": "Only queued or running jobs can be cancelled",
+                    "request_id": "",
+                }
+            },
         )
 
     success = await job_queue.cancel_job(job_id)
     if not success:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "INVALID_STATE", "message": "Job could not be cancelled", "request_id": ""}},
+            detail={
+                "error": {
+                    "code": "INVALID_STATE",
+                    "message": "Job could not be cancelled",
+                    "request_id": "",
+                }
+            },
         )
 
     await db.refresh(job)
@@ -416,5 +437,4 @@ async def cancel_analysis_job(
     )
 
 
-# Include both routers
-router.include_router(jobs_router)
+# jobs_router is exported and mounted in main.py at /analysis-jobs (contract path).

@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     # Historical sources
     HISTORICAL_PGN_DIR: str = "/app/data/historical"
 
+    # Integrations (User-Agent contact + optional Lichess OAuth token)
+    CONTACT_EMAIL: str = "support@chessmind.local"
+    LICHESS_TOKEN: str | None = None
+
     # Logging
     LOG_LEVEL: str = "INFO"
     LOG_JSON: bool = True

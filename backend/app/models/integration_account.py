@@ -4,7 +4,8 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum as SQLEnum, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -73,4 +74,7 @@ class IntegrationAccount(Base, UUIDMixin, TimestampMixin):
     games = relationship("IntegrationGame", back_populates="account", lazy="dynamic")
 
     def __repr__(self) -> str:
-        return f"<IntegrationAccount(id={self.id}, platform={self.platform}, username={self.username})>"
+        return (
+            f"<IntegrationAccount(id={self.id}, platform={self.platform}, "
+            f"username={self.username})>"
+        )

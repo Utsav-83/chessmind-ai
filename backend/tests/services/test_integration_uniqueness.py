@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
@@ -121,7 +121,7 @@ def _ig_row(
         colour=Colour.WHITE,
         opponent_name="opal",
         opponent_rating=1500,
-        played_at=datetime.now(timezone.utc),
+        played_at=datetime.now(UTC),
     )
 
 
@@ -321,20 +321,20 @@ class TestGameUniqueness:
         """ON CONFLICT DO NOTHING: re-importing same rows inserts nothing."""
         account, game = await _seed_game(db_session, user_a)
         account_id, game_id = account.id, game.id
-        row = dict(
-            account_id=account_id,
-            game_id=game_id,
-            platform_game_id="pg_resync",
-            url="https://example.com/r",
-            time_control="600+5",
-            time_class=TimeClass.RAPID,
-            rated=True,
-            result=Result.WIN,
-            colour=Colour.WHITE,
-            opponent_name="opal",
-            opponent_rating=1500,
-            played_at=datetime.now(timezone.utc),
-        )
+        row = {
+            "account_id": account_id,
+            "game_id": game_id,
+            "platform_game_id": "pg_resync",
+            "url": "https://example.com/r",
+            "time_control": "600+5",
+            "time_class": TimeClass.RAPID,
+            "rated": True,
+            "result": Result.WIN,
+            "colour": Colour.WHITE,
+            "opponent_name": "opal",
+            "opponent_rating": 1500,
+            "played_at": datetime.now(UTC),
+        }
 
         stmt = pg_insert(IntegrationGame).values(**row)
         r1 = await db_session.execute(

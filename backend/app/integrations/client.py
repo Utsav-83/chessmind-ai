@@ -3,10 +3,10 @@
 import asyncio
 import time
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import AsyncIterator, Literal, Optional
-from urllib.parse import quote
+from datetime import UTC, datetime
+from typing import Literal
 
 import httpx
 
@@ -56,19 +56,22 @@ class PlatformProfile:
     platform: Literal["chess_com", "lichess"]
     platform_user_id: str
     username: str
-    display_name: Optional[str]
-    country: Optional[str]
-    avatar_url: Optional[str]
-    title: Optional[str]
-    join_date: Optional[datetime]
-    last_online: Optional[datetime]
+    display_name: str | None
+    country: str | None
+    avatar_url: str | None
+    title: str | None
+    join_date: datetime | None
+    last_online: datetime | None
     counts: dict  # {"rated": int, "total": int}
 
 
 @dataclass(frozen=True)
 class PlatformRatings:
-    """Normalized ratings by time class."""
-    ratings: dict  # key: time_class, value: {"rating": int, "best": Optional[int], "record": {"win": int, "loss": int, "draw": int}, "provisional": Optional[bool], "games": Optional[int]}
+    """Normalized ratings by time class.
+
+    ratings: time_class -> {rating, best, record:{win,loss,draw}, provisional, games}
+    """
+    ratings: dict
 
 
 @dataclass(frozen=True)
@@ -82,11 +85,11 @@ class PlatformGame:
     result: Literal["win", "loss", "draw"]
     colour: Literal["white", "black"]
     opponent_name: str
-    opponent_rating: Optional[int]
+    opponent_rating: int | None
     played_at: datetime
-    opening: Optional[str]
-    eco: Optional[str]
-    termination: Optional[str]
+    opening: str | None
+    eco: str | None
+    termination: str | None
     pgn: str = ""
 
 
@@ -132,9 +135,9 @@ class PlatformClient(ABC):
         method: str,
         url: str,
         *,
-        headers: Optional[dict] = None,
-        params: Optional[dict] = None,
-        accept: Optional[str] = None,
+        headers: dict | None = None,
+        params: dict | None = None,
+        accept: str | None = None,
     ) -> httpx.Response:
         """Make HTTP request with retries and rate limit handling."""
         request_headers = self._get_headers()
@@ -186,13 +189,13 @@ class PlatformClient(ABC):
                 if attempt < max_retries - 1:
                     await asyncio.sleep(base_delay * (2 ** attempt))
                     continue
-                raise PlatformUnavailable("Request timeout")
+                raise PlatformUnavailable("Request timeout") from None
 
             except httpx.NetworkError as e:
                 if attempt < max_retries - 1:
                     await asyncio.sleep(base_delay * (2 ** attempt))
                     continue
-                raise PlatformUnavailable(f"Network error: {e}")
+                raise PlatformUnavailable(f"Network error: {e}") from e
 
         raise PlatformUnavailable("Max retries exceeded")
 
@@ -209,11 +212,11 @@ class PlatformClient(ABC):
         self,
         username: str,
         *,
-        since: Optional[datetime] = None,
-        until: Optional[datetime] = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
         max_games: int = 500,
-        time_class: Optional[TimeClass] = None,
-        rated: Optional[bool] = None,
+        time_class: TimeClass | None = None,
+        rated: bool | None = None,
     ) -> AsyncIterator[PlatformGame]:
         """Iterate over user's games with filters."""
 
@@ -261,6 +264,6 @@ class PlatformClient(ABC):
             ts: float = float(value)
             if ts > 1e12:
                 ts = ts / 1000
-            return datetime.fromtimestamp(ts, tz=timezone.utc)
+            return datetime.fromtimestamp(ts, tz=UTC)
         # ISO format
         return datetime.fromisoformat(value.replace("Z", "+00:00"))

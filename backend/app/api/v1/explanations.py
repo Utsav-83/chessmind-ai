@@ -1,20 +1,21 @@
 """Explanations API routes."""
 
 import uuid
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import get_current_user, get_db
-from app.models.explanation import Explanation, ValidationStatus
+from app.models.explanation import Explanation
+from app.models.game import Game
 from app.models.position_analysis import PositionAnalysis
 from app.services.explanation import create_explanation_service
 
 router = APIRouter(prefix="/games", tags=["explanations"])
+# Contract path is POST /api/v1/explanations/{id}/retry (not under /games).
+retry_router = APIRouter(prefix="/explanations", tags=["explanations"])
 
 
 class ExplanationResponse(BaseModel):
@@ -95,8 +96,8 @@ async def list_explanations(
     )
 
 
-@router.post(
-    "/explanations/{explanation_id}/retry",
+@retry_router.post(
+    "/{explanation_id}/retry",
     response_model=ExplanationResponse,
     status_code=status.HTTP_202_ACCEPTED,
     operation_id="retryExplanation",
@@ -120,7 +121,13 @@ async def retry_explanation(
     if explanation is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error": {"code": "NOT_FOUND", "message": "Explanation not found", "request_id": ""}},
+            detail={
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Explanation not found",
+                    "request_id": "",
+                }
+            },
         )
 
     # Retry via service
@@ -136,7 +143,3 @@ async def retry_explanation(
         validation_status=new_explanation.validation_status.value,
         created_at=new_explanation.created_at.isoformat(),
     )
-
-
-# Import at bottom to avoid circular imports
-from app.models.game import Game
