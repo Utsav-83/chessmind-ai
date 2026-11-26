@@ -7,6 +7,7 @@ import type { components } from "../../api/schema";
 
 type Puzzle = components["schemas"]["Puzzle"];
 type Attempt = components["schemas"]["Attempt"];
+type Hint = components["responses"]["Hint"]["content"]["application/json"];
 
 type Phase = "playing" | "solved" | "failed" | "gave_up" | "waiting_engine";
 
@@ -194,9 +195,9 @@ export function PuzzlesPage() {
   async function requestHint() {
     if (!puzzle || phase !== "playing") return;
     try {
-      const reply = await api<{ hint: string }>(`/api/v1/puzzles/${puzzle.id}/hint`, { method: "POST" });
+      const reply = await api<Hint>(`/api/v1/puzzles/${puzzle.id}/hint`, { method: "POST" });
       setHint(reply.hint);
-      setHintCount((value) => value + 1);
+      setHintCount(reply.hints_used);
     } catch (cause) {
       setFeedback(cause instanceof ApiError ? cause.message : "Hint unavailable.");
     }

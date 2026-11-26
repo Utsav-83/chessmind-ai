@@ -681,8 +681,7 @@ export interface components {
             nodes?: number;
             label: string;
             is_critical: boolean;
-            /** @constant */
-            mock: true;
+            mock?: boolean;
         };
         Job: {
             /** Format: uuid */
@@ -711,8 +710,7 @@ export interface components {
             started_at?: string | null;
             /** Format: date-time */
             finished_at?: string | null;
-            /** @constant */
-            mock: true;
+            mock?: boolean;
         };
         Explanation: {
             /** Format: uuid */
@@ -767,9 +765,13 @@ export interface components {
             theme: string;
             /** @enum {string} */
             difficulty: "easy" | "medium" | "hard";
-            verification_status: string;
-            /** @constant */
-            mock: true;
+            /** @enum {string} */
+            verification_status: "verified";
+            mock?: boolean;
+        };
+        PuzzleGeneration: {
+            candidate_count: number;
+            jobs: components["schemas"]["Job"][];
         };
         Attempt: {
             /** Format: uuid */
@@ -784,13 +786,13 @@ export interface components {
             attempted_at: string;
             /** @enum {string} */
             status?: "incorrect" | "in_progress" | "correct" | "gave_up";
-            engine_reply?: string;
+            engine_reply?: string | null;
             solution_json?: {
                 solver_moves: string[];
                 engine_replies: {
                     [key: string]: string;
                 };
-            };
+            } | null;
         };
         Profile: {
             /** Format: uuid */
@@ -1019,8 +1021,7 @@ export interface components {
                     answer: string;
                     insufficient_evidence: boolean;
                     references?: string[];
-                    /** @constant */
-                    mock: true;
+                    mock?: boolean;
                 };
             };
         };
@@ -1050,7 +1051,19 @@ export interface components {
             content: {
                 "application/json": {
                     hint: string;
+                    hints_used: number;
+                    /** @enum {string} */
+                    hint_level: "theme" | "from_square";
                 };
+            };
+        };
+        /** @description Puzzle verification jobs */
+        PuzzleGeneration: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["PuzzleGeneration"];
             };
         };
         /** @description Puzzle attempt */
@@ -1654,6 +1667,8 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Puzzle"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -1674,7 +1689,9 @@ export interface operations {
             };
         };
         responses: {
-            202: components["responses"]["Puzzle"];
+            202: components["responses"]["PuzzleGeneration"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -1690,6 +1707,8 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Hint"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -1714,6 +1733,9 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["Attempt"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

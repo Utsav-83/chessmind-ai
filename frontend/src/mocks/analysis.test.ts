@@ -30,9 +30,10 @@ describe("D4 win probability", () => {
 });
 
 describe("positionsForGame", () => {
-  it("marks 2.g4 as a critical blunder in the fool's mate fixture", () => {
+  it("FR-04 includes ply 0 and marks 2.g4 as a critical blunder", () => {
     const positions = positionsForGame(foolMate);
-    expect(positions).toHaveLength(4);
+    expect(positions).toHaveLength(5);
+    expect(positions[0]).toMatchObject({ ply: 0, played_move: null, eval_before: { perspective: "white", cp: 0 }, eval_after: { perspective: "white", cp: 0 } });
     const blunder = positions.find((item) => item.ply === 3);
     expect(blunder?.label).toBe("blunder");
     expect(blunder?.is_critical).toBe(true);
@@ -40,7 +41,7 @@ describe("positionsForGame", () => {
     expect(blunder?.eval_loss ?? 0).toBeGreaterThanOrEqual(20);
   });
 
-  it("keeps every mock flag true and every label in the D4 set", () => {
+  it("FR-04 keeps every mock flag true and every label in the D4 set", () => {
     const positions = positionsForGame(games[0]);
     const labels = new Set(["best", "good", "inaccuracy", "mistake", "blunder"]);
     for (const position of positions) {
@@ -50,7 +51,7 @@ describe("positionsForGame", () => {
     }
   });
 
-  it("is deterministic for arbitrary legal PGNs", () => {
+  it("FR-04 is deterministic and includes initial row for arbitrary legal PGNs", () => {
     const custom: Game = {
       ...games[0],
       id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
@@ -59,7 +60,8 @@ describe("positionsForGame", () => {
     const first = positionsForGame(custom);
     const second = positionsForGame(custom);
     expect(first).toEqual(second);
-    expect(first).toHaveLength(extractMoves(custom.pgn_text).length);
+    expect(first).toHaveLength(extractMoves(custom.pgn_text).length + 1);
+    expect(first[0].ply).toBe(0);
     for (const position of first) {
       expect(position.mock).toBe(true);
       expect(position.eval_loss ?? 99).toBeLessThan(20);

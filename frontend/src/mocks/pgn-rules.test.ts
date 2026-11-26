@@ -68,10 +68,10 @@ describe("FR-02 mock PGN validation follows D6", () => {
     expect(moves[6].fen_after).toBe(board.fen());
     expect(moves[0].fen_before).toBe(new Chess().fen());
   });
-  it("FR-12 mock puzzle solution is a legal winning capture", () => {
+  it("FR-12 mock puzzle solution is a legal back-rank mate", () => {
     const board = new Chess(puzzle.fen);
-    const move = board.move({ from: "a6", to: "b6" });
-    expect(move.captured).toBe("q");
+    board.move({ from: "a1", to: "a8" });
+    expect(board.isCheckmate()).toBe(true);
     expect(puzzle.difficulty).toBe("easy");
   });
 });

@@ -108,11 +108,11 @@ export default function GameDetailPage() {
     setGenerating(true);
     setGenerateState("");
     try {
-      const created = await api<{ id: string; theme: string }>(`/api/v1/games/${id}/puzzles/generate`, {
+      const created = await api<components["schemas"]["PuzzleGeneration"]>(`/api/v1/games/${id}/puzzles/generate`, {
         method: "POST",
         body: JSON.stringify({}),
       });
-      setGenerateState(`Puzzle job accepted (${created.id.slice(0, 8)}…, theme ${created.theme}).`);
+      setGenerateState(`Puzzle generation accepted (${created.candidate_count} candidates, ${created.jobs.length} jobs).`);
     } catch (cause) {
       setGenerateState(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : "Generate failed.");
     } finally {

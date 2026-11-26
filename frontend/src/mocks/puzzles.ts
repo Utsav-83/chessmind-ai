@@ -1,7 +1,10 @@
 import type { components } from "../api/schema";
+import { Chess } from "chess.js";
 
 export type Puzzle = components["schemas"]["Puzzle"];
 export type Attempt = components["schemas"]["Attempt"];
+type PuzzleGeneration = components["schemas"]["PuzzleGeneration"];
+type Job = components["schemas"]["Job"];
 
 export type PuzzleSolution = {
   solver_moves: string[];
@@ -20,7 +23,7 @@ function entry(
   theme: string,
   difficulty: "easy" | "medium" | "hard",
   solution: PuzzleSolution,
-  verification_status = "verified_mock",
+  verification_status = "verified",
 ): CatalogEntry {
   return {
     puzzle: {
@@ -32,7 +35,7 @@ function entry(
       side_to_move,
       theme,
       difficulty,
-      verification_status,
+      verification_status: verification_status as Puzzle["verification_status"],
       mock: true,
     },
     solution,
@@ -70,7 +73,7 @@ const catalog: CatalogEntry[] = [
   ),
 ];
 
-const published = catalog.filter((item) => item.puzzle.verification_status === "verified_mock");
+const published = catalog.filter((item) => item.puzzle.verification_status === "verified");
 
 const hintCounts = new Map<string, number>();
 
@@ -99,17 +102,17 @@ export function findPuzzle(id: string): CatalogEntry | null {
   return catalog.find((item) => item.puzzle.id === id) ?? null;
 }
 
-export function puzzleHint(puzzleId: string): { hint: string } | null {
+export function puzzleHint(puzzleId: string): { hint: string; hints_used: number; hint_level: "theme" | "from_square" } | null {
   const found = findPuzzle(puzzleId);
-  if (!found || found.puzzle.verification_status !== "verified_mock") return null;
+  if (!found || found.puzzle.verification_status !== "verified") return null;
   const used = hintCounts.get(puzzleId) ?? 0;
   const first = found.solution.solver_moves[0];
+  const hints_used = used + 1;
+  hintCounts.set(puzzleId, hints_used);
   if (used === 0) {
-    hintCounts.set(puzzleId, 1);
-    return { hint: `Theme: ${found.puzzle.theme.replaceAll("_", " ")}` };
+    return { hint: `Theme: ${found.puzzle.theme.replaceAll("_", " ")}`, hints_used, hint_level: "theme" };
   }
-  hintCounts.set(puzzleId, used + 1);
-  return { hint: `First move from-square: ${first.slice(0, 2)}` };
+  return { hint: `First move from-square: ${first.slice(0, 2)}`, hints_used, hint_level: "from_square" };
 }
 
 export function hintsUsed(puzzleId: string): number {
@@ -128,10 +131,10 @@ export function submitAttempt(
   body: { submitted_moves?: string[]; hints_used?: number; duration_ms?: number; give_up?: boolean },
 ): SubmitResult | null {
   const found = findPuzzle(puzzleId);
-  if (!found || found.puzzle.verification_status !== "verified_mock") return null;
+  if (!found || found.puzzle.verification_status !== "verified") return null;
 
   const submitted = body.submitted_moves ?? [];
-  const hints = body.hints_used ?? hintsUsed(puzzleId);
+  const hints = hintsUsed(puzzleId);
   const line = found.solution.solver_moves;
   const giveUp = body.give_up === true;
 
@@ -147,6 +150,7 @@ export function submitAttempt(
 
   const isCorrect = status === "correct";
   const reveal = isCorrect || status === "gave_up";
+  if (reveal) hintCounts.delete(puzzleId);
   const engine_reply = status === "in_progress" ? found.solution.engine_replies[submitted[submitted.length - 1]] : undefined;
 
   const attempt: Attempt = {
@@ -174,14 +178,51 @@ export function submitAttempt(
   };
 }
 
-export function generatedPuzzleForGame(gameId: string): Puzzle {
-  const base = published[0].puzzle;
-  return stripSolution({
-    ...base,
+export function isLegalPuzzleSubmission(puzzleId: string, submittedMoves: string[]): boolean {
+  const found = findPuzzle(puzzleId);
+  if (!found || found.puzzle.verification_status !== "verified") return true;
+  const board = new Chess(found.puzzle.fen);
+  const line = found.solution.solver_moves;
+  for (let index = 0; index < submittedMoves.length; index += 1) {
+    const raw = submittedMoves[index];
+    let move;
+    try {
+      move = /^[a-h][1-8][a-h][1-8][nbrqk]?$/.test(raw)
+        ? board.move({ from: raw.slice(0, 2), to: raw.slice(2, 4), promotion: raw.slice(4) || undefined })
+        : board.move(raw);
+    } catch {
+      return false;
+    }
+    if (!move) return false;
+    const canonical = `${move.from}${move.to}${move.promotion ?? ""}`;
+    if (index >= line.length || canonical !== line[index]) return true;
+    if (index + 1 < line.length) {
+      const reply = found.solution.engine_replies[canonical];
+      if (!reply) return false;
+      try {
+        const response = board.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply.slice(4) || undefined });
+        if (!response) return false;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+export function puzzleGenerationForGame(gameId: string, userId: string): PuzzleGeneration {
+  const job: Job = {
     id: crypto.randomUUID(),
-    source_game_id: gameId,
-    theme: "hanging_piece",
-  });
+    game_id: gameId,
+    user_id: userId,
+    status: "queued",
+    progress: 0,
+    job_type: "puzzle_verify",
+    settings_json: {},
+    created_at: new Date().toISOString(),
+    mock: true,
+  };
+  return { candidate_count: 1, jobs: [job] };
 }
 
 export function debugCatalog(): { id: string; fen: string; theme: string; verification_status: string }[] {

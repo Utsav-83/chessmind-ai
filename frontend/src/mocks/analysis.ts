@@ -179,6 +179,24 @@ function position(
   };
 }
 
+function initialPosition(game: Game, moves: ReturnType<typeof extractMoves>): PositionAnalysis {
+  const initialCp = 0;
+  return position(
+    game,
+    0,
+    moves[0].fen_before,
+    null,
+    null,
+    initialCp,
+    initialCp,
+    0,
+    null,
+    [],
+    "best",
+    false,
+  );
+}
+
 function hashString(input: string): number {
   let hash = 2166136261;
   for (let i = 0; i < input.length; i += 1) {
@@ -196,7 +214,7 @@ function handWrittenFoolMate(game: Game, moves: ReturnType<typeof extractMoves>)
     position(game, 3, byPly.get(3)?.fen_after ?? moves[2].fen_after, "g4", byPly.get(3)?.uci ?? null, -25, -9001, 42, "g1f3", ["Qh4#"], "blunder", true),
     position(game, 4, byPly.get(4)?.fen_after ?? moves[3].fen_after, "Qh4#", byPly.get(4)?.uci ?? null, -9001, -9001, 0, "h4e1", ["Qh4#"], "best", false),
   ];
-  return results.filter((item) => moves.some((move) => move.ply === item.ply));
+  return [initialPosition(game, moves), ...results.filter((item) => moves.some((move) => move.ply === item.ply))];
 }
 
 function handWrittenOpening(game: Game, moves: ReturnType<typeof extractMoves>, sans: string[]): PositionAnalysis[] {
@@ -220,7 +238,7 @@ function handWrittenOpening(game: Game, moves: ReturnType<typeof extractMoves>, 
   };
   const plan = plans[sans.join(",")];
   if (!plan) return [];
-  return moves.map((move, index) =>
+  return [initialPosition(game, moves), ...moves.map((move, index) =>
     position(
       game,
       move.ply,
@@ -235,12 +253,12 @@ function handWrittenOpening(game: Game, moves: ReturnType<typeof extractMoves>, 
       plan.labels[index] ?? "good",
       false,
     ),
-  );
+  )];
 }
 
 function deterministicPositions(game: Game, moves: ReturnType<typeof extractMoves>): PositionAnalysis[] {
   let previous = 15;
-  return moves.map((move) => {
+  return [initialPosition(game, moves), ...moves.map((move) => {
     const seed = hashString(move.uci);
     const drift = (seed % 41) - 20;
     const after = Math.max(-800, Math.min(800, previous + drift));
@@ -263,7 +281,7 @@ function deterministicPositions(game: Game, moves: ReturnType<typeof extractMove
     );
     previous = after;
     return result;
-  });
+  })];
 }
 
 export function positionsForGame(game: Game): PositionAnalysis[] {

@@ -12,7 +12,7 @@ import {
   tickAnalysisJob,
 } from "./analysis";
 import { coachReply, explanationGameId, explanationsForGame, retryExplanationById } from "./explanations";
-import { generatedPuzzleForGame, nextPuzzleSequential, puzzleHint, submitAttempt } from "./puzzles";
+import { puzzleGenerationForGame, nextPuzzleSequential, puzzleHint, submitAttempt, isLegalPuzzleSubmission } from "./puzzles";
 import { MockPgnError, assertPgnSize, decodeUtf8, extractMoves, gameMetadata, validateMockPgn } from "./pgn-rules";
 import { searchHistoricalGames, getCandidateById, isSourceUnavailable } from "./historical";
 import { getLearningProfile, getLearningRecommendations } from "./learning";
@@ -323,7 +323,7 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   if (generateMatch && request.method === "POST") {
     const found = await resolveGame(generateMatch[1], request);
     if (!found) return errorJson("NOT_FOUND", "Game not found.", 404);
-    return json(generatedPuzzleForGame(found.id), 202);
+    return json(puzzleGenerationForGame(found.id, mockSessionUser?.id ?? ""), 202);
   }
   const hintMatch = path.match(/\/puzzles\/([^/]+)\/hint$/);
   if (hintMatch && request.method === "POST") {
@@ -333,6 +333,9 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   const attemptMatch = path.match(/\/puzzles\/([^/]+)\/attempts$/);
   if (attemptMatch && request.method === "POST") {
     const body = await request.json() as { submitted_moves?: string[]; hints_used?: number; duration_ms?: number; give_up?: boolean };
+      if (!body.give_up && !isLegalPuzzleSubmission(attemptMatch[1], body.submitted_moves ?? [])) {
+        return errorJson("INVALID_MOVE", "Submitted move is illegal.", 422);
+      }
     const result = submitAttempt(attemptMatch[1], body);
     return result ? json(result.attempt, 201) : errorJson("NOT_FOUND", "Puzzle not found.", 404);
   }

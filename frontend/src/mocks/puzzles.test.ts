@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { debugCatalog, hintsUsed, nextPuzzle, puzzleHint, stripSolution, submitAttempt } from "./puzzles";
+import { debugCatalog, hintsUsed, isLegalPuzzleSubmission, nextPuzzle, puzzleHint, stripSolution, submitAttempt } from "./puzzles";
 
 describe("puzzle mock", () => {
   it("never returns solution_json on /next", () => {
@@ -24,6 +24,12 @@ describe("puzzle mock", () => {
     expect(result?.attempt.is_correct).toBe(false);
     expect(result?.attempt.solution_json).toBeUndefined();
     expect(JSON.stringify(result?.attempt)).not.toContain("solver_moves");
+  });
+
+  it("FR-12 rejects illegal moves like the real API", () => {
+    const puzzle = nextPuzzle(0);
+    expect(isLegalPuzzleSubmission(puzzle.id, ["a1b2"])).toBe(false);
+    expect(isLegalPuzzleSubmission(puzzle.id, ["a1a8"])).toBe(true);
   });
 
   it("accepts the back-rank mate and reveals the solution only then", () => {

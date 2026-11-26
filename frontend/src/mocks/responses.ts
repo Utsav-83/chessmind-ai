@@ -22,14 +22,14 @@ export const mockResponses: { schema: string; value: unknown }[] = [
   { schema: "CoachReply", value: { answer: "MOCK: e4 claims space in the center in this fixture position.", insufficient_evidence: false, references: [String(positions[0].ply)], mock: true } },
   { schema: "CandidateList", value: [{ id: "77777777-7777-4777-8777-777777777777", source_name: "MOCK fixture dataset", source_ref: "mock:city-open-2026", white: "Leah Chen", black: "Sam Rivera", event: "City Open", played_at: "2026-10-19", round: "5", result: "1/2-1/2", pgn_ref: "mock:city-open-2026" }] },
   { schema: "Puzzle", value: puzzle },
-  { schema: "Hint", value: { hint: "MOCK hint: capture the undefended queen with your rook." } },
-  { schema: "Attempt", value: { id: "88888888-8888-4888-8888-888888888888", puzzle_id: puzzle.id, submitted_moves: ["a6b6"], is_correct: true, hints_used: 0, duration_ms: 12000, attempted_at: "2026-11-11T08:00:00Z" } },
+  { schema: "Hint", value: { hint: "MOCK hint: find the back-rank mate.", hints_used: 1, hint_level: "theme" } },
+  { schema: "Attempt", value: { id: "88888888-8888-4888-8888-888888888888", puzzle_id: puzzle.id, submitted_moves: ["a1a8"], is_correct: true, hints_used: 0, duration_ms: 12000, attempted_at: "2026-11-11T08:00:00Z", status: "correct", solution_json: { solver_moves: ["a1a8"], engine_replies: {} } } },
   { schema: "Profile", value: profile },
   { schema: "RecommendationList", value: [] },
   { schema: "UserExport", value: {
     user,
     games: [exportGame],
     analyses: [{ id: "99999999-9999-4999-8999-999999999999", game_id: games[0].id, status: "completed", job_type: "analysis", settings_json: { depth: 16 }, engine_name: "MOCK Stockfish fixture", engine_version: "mock-v1", depth: 16, created_at: "2026-11-11T08:00:00Z" }],
-    puzzle_attempts: [{ id: "88888888-8888-4888-8888-888888888889", puzzle_id: puzzle.id, submitted_moves: ["a6b6"], is_correct: true, hints_used: 0, duration_ms: 12000, status: "correct", attempted_at: "2026-11-11T08:00:00Z" }],
+    puzzle_attempts: [{ id: "88888888-8888-4888-8888-888888888889", puzzle_id: puzzle.id, submitted_moves: ["a1a8"], is_correct: true, hints_used: 0, duration_ms: 12000, status: "correct", attempted_at: "2026-11-11T08:00:00Z" }],
   } },
 ];
