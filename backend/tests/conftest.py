@@ -7,6 +7,7 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -14,13 +15,29 @@ from app.core.config import Settings
 from app.core.database import get_db
 from app.main import app
 
-# Test database URL (uses test database). Overridable so the same conftest
-# works on the host (localhost) and inside the compose api container
-# (postgres host, provided via TEST_DATABASE_URL in docker-compose.yml).
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://chessmind:chessmind@localhost:5432/chessmind_test",
-)
+
+def _require_test_database_url(database_url: str | None) -> str:
+    """Require an explicit test URL whose database name ends in ``_test``."""
+    if not database_url:
+        raise RuntimeError(
+            "TEST_DATABASE_URL must be set explicitly; refusing to use a default or DATABASE_URL"
+        )
+    try:
+        parsed_url = make_url(database_url)
+    except Exception as exc:
+        raise RuntimeError("TEST_DATABASE_URL must be a valid SQLAlchemy URL") from exc
+    database_name = parsed_url.database
+    if not database_name or not database_name.endswith("_test"):
+        raise RuntimeError(
+            "Refusing destructive test database operation: database name "
+            f"{database_name!r} must end in '_test'"
+        )
+    return database_url
+
+
+# Never fall back to DATABASE_URL or a built-in value: importing the test
+# configuration requires the test target to be explicit in the environment.
+TEST_DATABASE_URL = _require_test_database_url(os.environ.get("TEST_DATABASE_URL"))
 
 # backend/ directory (parent of tests/) - working dir for alembic subprocesses.
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -37,7 +54,12 @@ def run_alembic(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     With check=False a non-zero exit is returned instead of raising (used by
     the `alembic check` drift test, which asserts on the exit code itself).
     """
-    env = {**os.environ, "DATABASE_URL": TEST_DATABASE_URL}
+    database_url = _require_test_database_url(TEST_DATABASE_URL)
+    env = {
+        **os.environ,
+        "DATABASE_URL": database_url,
+        "TEST_DATABASE_URL": database_url,
+    }
     result = subprocess.run(
         [sys.executable, "-m", "alembic", *args],
         cwd=BACKEND_DIR,
@@ -78,19 +100,24 @@ def test_settings() -> Settings:
 
 @pytest_asyncio.fixture(scope="session")
 async def test_engine():
+    database_url = _require_test_database_url(TEST_DATABASE_URL)
+    expected_database = make_url(database_url).database
     engine = create_async_engine(
-        TEST_DATABASE_URL,
+        database_url,
         poolclass=NullPool,
         echo=False,
     )
     # Reset the test database first so the schema comes ONLY from alembic:
     # a leftover from the old create_all-based conftest (or an interrupted
     # downgrade) must not make `upgrade head` fail with "already exists".
-    db_name = TEST_DATABASE_URL.split("?")[0].rsplit("/", 1)[-1]
-    if "test" not in db_name:
+    async with engine.connect() as conn:
+        actual_database = (await conn.execute(text("SELECT current_database()"))).scalar_one()
+    if actual_database != expected_database:
+        await engine.dispose()
         raise RuntimeError(
-            f"Refusing to DROP SCHEMA on non-test database {db_name!r} "
-            f"(TEST_DATABASE_URL must point at a *test* database)"
+            "Refusing to reset schema: connected database "
+            f"{actual_database!r} does not match TEST_DATABASE_URL target "
+            f"{expected_database!r}"
         )
     async with engine.begin() as conn:
         await conn.execute(text("DROP SCHEMA public CASCADE"))
