@@ -2,8 +2,10 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -111,7 +113,7 @@ class JobQueue:
             .values(heartbeat_at=datetime.now(UTC))
         )
         result = await self.session.execute(stmt)
-        return result.rowcount > 0
+        return cast(CursorResult[Any], result).rowcount > 0
 
     async def update_progress(
         self,
@@ -140,7 +142,7 @@ class JobQueue:
 
         stmt = update(AnalysisJob).where(AnalysisJob.id == job_id).values(**values)
         result = await self.session.execute(stmt)
-        return result.rowcount > 0
+        return cast(CursorResult[Any], result).rowcount > 0
 
     async def complete_job(
         self,
@@ -172,7 +174,7 @@ class JobQueue:
             )
         )
         result = await self.session.execute(stmt)
-        return result.rowcount > 0
+        return cast(CursorResult[Any], result).rowcount > 0
 
     async def fail_job(
         self,
@@ -202,7 +204,7 @@ class JobQueue:
             )
         )
         result = await self.session.execute(stmt)
-        return result.rowcount > 0
+        return cast(CursorResult[Any], result).rowcount > 0
 
     async def cancel_job(self, job_id: uuid.UUID) -> bool:
         """Cancel a queued or running job.
@@ -224,7 +226,7 @@ class JobQueue:
             )
         )
         result = await self.session.execute(stmt)
-        return result.rowcount > 0
+        return cast(CursorResult[Any], result).rowcount > 0
 
     async def get_job(self, job_id: uuid.UUID) -> AnalysisJob | None:
         """Get a job by ID with relationships loaded."""
@@ -248,18 +250,18 @@ class JobQueue:
         cutoff = datetime.now(UTC) - timedelta(seconds=stale_threshold_seconds)
 
         # Find running jobs with old heartbeat
-        stmt = select(AnalysisJob.id).where(
+        stale_jobs_stmt = select(AnalysisJob.id).where(
             AnalysisJob.status == JobStatus.RUNNING,
             AnalysisJob.heartbeat_at < cutoff,
         )
-        result = await self.session.execute(stmt)
+        result = await self.session.execute(stale_jobs_stmt)
         stale_job_ids = [row[0] for row in result.all()]
 
         if not stale_job_ids:
             return 0
 
         # Reset them to queued
-        stmt = (
+        requeue_stmt = (
             update(AnalysisJob)
             .where(AnalysisJob.id.in_(stale_job_ids))
             .values(
@@ -271,7 +273,7 @@ class JobQueue:
                 error=None,
             )
         )
-        await self.session.execute(stmt)
+        await self.session.execute(requeue_stmt)
         return len(stale_job_ids)
 
     async def get_user_jobs(
