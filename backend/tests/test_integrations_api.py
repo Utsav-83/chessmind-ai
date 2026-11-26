@@ -1,5 +1,7 @@
-from typing import Any, cast
-from uuid import uuid4
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from typing import Any, Literal, cast
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -9,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.integrations import get_integration_service
 from app.integrations.client import (
     PlatformClient,
+    PlatformGame,
     PlatformProfile,
     PlatformRatings,
     PlatformUnavailable,
@@ -16,6 +19,7 @@ from app.integrations.client import (
 )
 from app.integrations.service import IntegrationService
 from app.main import app
+from app.models.analysis_job import AnalysisJob, JobStatus, JobType
 from app.models.integration_account import IntegrationAccount, SyncStatus
 from app.models.user import User
 
@@ -23,6 +27,7 @@ from app.models.user import User
 class FakePlatformClient:
     def __init__(self) -> None:
         self.error: Exception | None = None
+        self.games: list[PlatformGame] = []
 
     async def get_profile(self, username: str) -> PlatformProfile:
         if self.error:
@@ -42,6 +47,21 @@ class FakePlatformClient:
 
     async def get_ratings(self, username: str) -> PlatformRatings:
         return PlatformRatings(ratings={})
+
+    async def iter_games(
+        self,
+        username: str,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        max_games: int = 500,
+        time_class: Literal["bullet", "blitz", "rapid", "daily", "classical"] | None = None,
+        rated: bool | None = None,
+    ) -> AsyncIterator[PlatformGame]:
+        if self.error:
+            raise self.error
+        for game in self.games:
+            yield game
 
 
 @pytest_asyncio.fixture
@@ -245,3 +265,249 @@ class TestIntegrationAccountRoutes:
         )
         assert response.status_code == 502
         assert response.json()["error"]["code"] == "PLATFORM_UNAVAILABLE"
+
+
+class TestIntegrationSyncRoute:
+    @pytest.mark.asyncio
+    async def test_sync_queues_account_linked_job(
+        self, integration_api: AsyncClient, auth_token: str
+    ) -> None:
+        account = await _connect(integration_api)
+        response = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account['id']}/sync",
+            json={"max_games": 25, "filters": {"time_class": "blitz", "rated": False}},
+        )
+        assert response.status_code == 202, response.text
+        job = response.json()
+        assert job["job_type"] == "integration_sync"
+        assert job["status"] == "queued"
+        assert job["progress"] == 0
+        assert job["game_id"] is None
+        assert job["integration_account_id"] == account["id"]
+        assert job["settings_json"] == {
+            "max_games": 25,
+            "since": None,
+            "until": None,
+            "filters": {"time_class": "blitz", "rated": False},
+        }
+
+    @pytest.mark.asyncio
+    async def test_sync_unknown_account_returns_404(
+        self, integration_api: AsyncClient, auth_token: str
+    ) -> None:
+        response = await integration_api.post(
+            f"/api/v1/integrations/accounts/{uuid4()}/sync", json={}
+        )
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "NOT_FOUND"
+
+    @pytest.mark.asyncio
+    async def test_sync_other_users_account_returns_404(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+    ) -> None:
+        other = User(
+            email=f"sync-other-{uuid4().hex}@example.com",
+            password_hash="unused",
+            display_name="Other",
+        )
+        db_session.add(other)
+        await db_session.flush()
+        account = IntegrationAccount(
+            user_id=other.id,
+            platform="chess_com",
+            username="anotheruser",
+            platform_user_id="other-platform-user",
+            profile={"display_name": "Other", "counts": {}},
+            ratings={},
+            sync_status=SyncStatus.IDLE,
+            imported_count=0,
+            ownership_verified=False,
+        )
+        db_session.add(account)
+        await db_session.flush()
+        response = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account.id}/sync", json={}
+        )
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "NOT_FOUND"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("existing_status", [JobStatus.QUEUED, JobStatus.RUNNING])
+    async def test_sync_already_active_returns_409(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        existing_status: JobStatus,
+    ) -> None:
+        account = await _connect(integration_api)
+        from sqlalchemy import select
+
+        linked = (await db_session.execute(
+            select(IntegrationAccount).where(IntegrationAccount.id == UUID(account["id"]))
+        )).scalar_one()
+        db_session.add(
+            AnalysisJob(
+                game_id=None,
+                integration_account_id=linked.id,
+                user_id=linked.user_id,
+                job_type=JobType.INTEGRATION_SYNC,
+                status=existing_status,
+                settings_json={},
+            )
+        )
+        await db_session.flush()
+
+        response = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account['id']}/sync", json={}
+        )
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "SYNC_IN_PROGRESS"
+
+    @pytest.mark.asyncio
+    async def test_sync_invalid_range_returns_contract_error(
+        self, integration_api: AsyncClient, auth_token: str
+    ) -> None:
+        account = await _connect(integration_api)
+        response = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account['id']}/sync",
+            json={"since": "2025-02-02T00:00:00Z", "until": "2025-02-01T00:00:00Z"},
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "INVALID_RANGE"
+
+    @pytest.mark.asyncio
+    async def test_sync_defaults_since_to_last_synced_at(
+        self, integration_api: AsyncClient, auth_token: str, db_session: AsyncSession
+    ) -> None:
+        from sqlalchemy import select
+
+        account_json = await _connect(integration_api)
+        account = (await db_session.execute(
+            select(IntegrationAccount).where(
+                IntegrationAccount.id == UUID(account_json["id"])
+            )
+        )).scalar_one()
+        account.last_synced_at = datetime(2025, 1, 2, tzinfo=UTC)
+        await db_session.flush()
+        response = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account.id}/sync", json={}
+        )
+        assert response.status_code == 202
+        assert response.json()["settings_json"]["since"] == "2025-01-02T00:00:00+00:00"
+
+    @pytest.mark.asyncio
+    async def test_sync_job_is_pollable_through_analysis_jobs(
+        self, integration_api: AsyncClient, auth_token: str
+    ) -> None:
+        account = await _connect(integration_api)
+        queued = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account['id']}/sync", json={}
+        )
+        assert queued.status_code == 202
+        poll = await integration_api.get(
+            f"/api/v1/analysis-jobs/{queued.json()['id']}"
+        )
+        assert poll.status_code == 200
+        assert poll.json()["job_type"] == "integration_sync"
+        assert poll.json()["integration_account_id"] == account["id"]
+
+    @pytest.mark.asyncio
+    async def test_sync_requires_authentication(self, client: AsyncClient) -> None:
+        response = await client.post(
+            f"/api/v1/integrations/accounts/{uuid4()}/sync", json={}
+        )
+        assert response.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_worker_applies_filters_and_max_games(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        fake_platform_client: FakePlatformClient,
+    ) -> None:
+        fake_platform_client.games = [
+            PlatformGame(
+                platform_game_id=f"match-{index}",
+                url=f"https://example.test/{index}",
+                time_control="600",
+                time_class=cast(
+                    Literal["bullet", "blitz", "rapid", "daily", "classical"],
+                    time_class,
+                ),
+                rated=rated,
+                result="win",
+                colour="white",
+                opponent_name=f"opponent-{index}",
+                opponent_rating=1500,
+                played_at=datetime(2025, 1, index + 1, tzinfo=UTC),
+                opening=None,
+                eco=None,
+                termination=None,
+                pgn='[Event "Test"]\n[Result "*"]\n\n1. e4 e5 *',
+            )
+            for index, (time_class, rated) in enumerate(
+                [("bullet", True), ("blitz", False), ("blitz", True), ("blitz", True)]
+            )
+        ]
+        account = await _connect(integration_api)
+        response = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account['id']}/sync",
+            json={"max_games": 1, "filters": {"time_class": "blitz", "rated": True}},
+        )
+        assert response.status_code == 202
+        await IntegrationService(
+            db_session,
+            client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
+        ).run_sync_job(UUID(response.json()["id"]))
+        from sqlalchemy import select
+
+        from app.models.integration_game import IntegrationGame
+
+        imported = (await db_session.execute(
+            select(IntegrationGame).where(
+                IntegrationGame.account_id == UUID(account["id"])
+            )
+        )).scalars().all()
+        assert len(imported) == 1
+        assert imported[0].time_class.value == "blitz"
+        assert imported[0].rated is True
+
+    @pytest.mark.asyncio
+    async def test_worker_records_rate_limit_and_fails_job(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        fake_platform_client: FakePlatformClient,
+    ) -> None:
+        account_json = await _connect(integration_api)
+        queued = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_json['id']}/sync", json={}
+        )
+        assert queued.status_code == 202
+        fake_platform_client.error = RateLimited(31)
+        service = IntegrationService(
+            db_session,
+            client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
+        )
+        with pytest.raises(RateLimited):
+            await service.run_sync_job(UUID(queued.json()["id"]))
+
+        from sqlalchemy import select
+        job = (await db_session.execute(
+            select(AnalysisJob).where(AnalysisJob.id == UUID(queued.json()["id"]))
+        )).scalar_one()
+        account = (await db_session.execute(
+            select(IntegrationAccount).where(
+                IntegrationAccount.id == UUID(account_json["id"])
+            )
+        )).scalar_one()
+        assert job.status == JobStatus.FAILED
+        assert account.sync_status == SyncStatus.FAILED
+        assert account.sync_error_code is not None
+        assert account.sync_error_code.value == "rate_limited"

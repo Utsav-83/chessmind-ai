@@ -12,6 +12,18 @@ class IntegrationConnectRequest(BaseModel):
     username: str = Field(min_length=2, max_length=30, pattern=r"^[A-Za-z0-9_-]+$")
 
 
+class IntegrationSyncFilters(BaseModel):
+    time_class: Literal["bullet", "blitz", "rapid", "daily", "classical"] | None = None
+    rated: bool | None = None
+
+
+class IntegrationSyncRequest(BaseModel):
+    max_games: int = Field(default=100, ge=1, le=500)
+    since: datetime | None = None
+    until: datetime | None = None
+    filters: IntegrationSyncFilters = Field(default_factory=IntegrationSyncFilters)
+
+
 class IntegrationProfileCounts(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

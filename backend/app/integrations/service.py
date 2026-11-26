@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit_log
 from app.core.config import get_settings
+from app.core.exceptions import ChessMindException, ErrorCodes
 from app.integrations.chess_com import ChessComClient
 from app.integrations.client import (
     PlatformClient,
@@ -21,6 +22,7 @@ from app.integrations.client import (
     UserNotFound,
 )
 from app.integrations.lichess import LichessClient
+from app.models.analysis_job import AnalysisJob, JobStatus, JobType
 from app.models.game import Game, UserColor
 from app.models.integration_account import (
     IntegrationAccount,
@@ -40,6 +42,7 @@ from app.models.integration_game import (
     TimeClass as IGTimeClass,
 )
 from app.services.game import GameService
+from app.services.job_queue import JobQueue
 
 
 class AlreadyLinkedError(ValueError):
@@ -212,33 +215,84 @@ class IntegrationService:
         until: datetime | None = None,
         time_class: str | None = None,
         rated: bool | None = None,
-    ) -> IntegrationAccount:
-        """Sync games from a connected platform account."""
-        account = await self.get_account(account_id, user_id)
-        if not account:
-            raise ValueError("Account not found")
+    ) -> AnalysisJob:
+        """Queue a sync after validating account ownership and date range."""
+        account_result = await self.db.execute(
+            select(IntegrationAccount)
+            .where(
+                IntegrationAccount.id == account_id,
+                IntegrationAccount.user_id == user_id,
+            )
+            .with_for_update()
+        )
+        account = account_result.scalar_one_or_none()
+        if account is None:
+            raise ChessMindException(ErrorCodes.NOT_FOUND, "Account not found", 404)
 
-        if account.sync_status == SyncStatus.SYNCING:
-            raise ValueError("Sync already in progress")
+        resolved_since = since if since is not None else account.last_synced_at
+        if until is not None and resolved_since is not None and until <= resolved_since:
+            raise ChessMindException(
+                ErrorCodes.INVALID_RANGE, "until must be after since", 422
+            )
 
-        if since is None:
-            since = account.last_synced_at
-
-        if until and since and until <= since:
-            raise ValueError("until must be after since")
+        active_result = await self.db.execute(
+            select(AnalysisJob.id).where(
+                AnalysisJob.integration_account_id == account_id,
+                AnalysisJob.job_type == JobType.INTEGRATION_SYNC,
+                AnalysisJob.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+            )
+        )
+        if active_result.scalar_one_or_none() is not None:
+            raise ChessMindException(
+                ErrorCodes.SYNC_IN_PROGRESS, "A sync is already in progress", 409
+            )
 
         account.sync_status = SyncStatus.SYNCING
         account.sync_error_code = None
-        await self.db.flush()
+        settings = {
+            "max_games": max_games,
+            "since": resolved_since.isoformat() if resolved_since else None,
+            "until": until.isoformat() if until else None,
+            "filters": {"time_class": time_class, "rated": rated},
+        }
+        return await JobQueue(self.db).enqueue(
+            game_id=None,
+            integration_account_id=account_id,
+            user_id=user_id,
+            job_type=JobType.INTEGRATION_SYNC,
+            settings=settings,
+        )
 
-        client = self._get_client(str(account.platform))
-        games_imported = 0
-        games_fetched = 0
+    async def run_sync_job(self, job_id: uuid.UUID) -> IntegrationAccount:
+        """Fetch, filter and import games for a queued integration sync job."""
+        job_result = await self.db.execute(
+            select(AnalysisJob).where(
+                AnalysisJob.id == job_id,
+                AnalysisJob.job_type == JobType.INTEGRATION_SYNC,
+            )
+        )
+        job = job_result.scalar_one_or_none()
+        if job is None or job.integration_account_id is None:
+            raise ValueError("Integration sync job has no integration account")
+        account = await self.db.get(IntegrationAccount, job.integration_account_id)
+        if account is None:
+            raise ValueError("Integration account no longer exists")
+
+        settings = job.settings_json
+        filters = settings.get("filters") or {}
+        max_games = int(settings.get("max_games", 100))
+        since = datetime.fromisoformat(settings["since"]) if settings.get("since") else None
+        until = datetime.fromisoformat(settings["until"]) if settings.get("until") else None
+        imported = 0
+        examined = 0
         duplicates = 0
         skipped_invalid = 0
-        skipped_variant = 0
+        client = self._get_client(str(account.platform))
+        queue = JobQueue(self.db)
 
         try:
+            # Request unfiltered pages from the adapter. In particular, chess.com
+            # applies filters only after its monthly archives have been fetched.
             async for game in client.iter_games(
                 account.username,
                 since=since,
@@ -247,115 +301,98 @@ class IntegrationService:
                 time_class=None,
                 rated=None,
             ):
+                if filters.get("time_class") and game.time_class != filters["time_class"]:
+                    continue
+                if filters.get("rated") is not None and game.rated != filters["rated"]:
+                    continue
+                examined += 1
+                if examined > max_games:
+                    break
+
                 existing = await self.db.execute(
                     select(IntegrationGame.id).where(
-                        IntegrationGame.account_id == account_id,
+                        IntegrationGame.account_id == account.id,
                         IntegrationGame.platform_game_id == game.platform_game_id,
                     )
                 )
                 if existing.scalar_one_or_none() is not None:
                     duplicates += 1
-                    continue
-
-                if not game.rated:
-                    skipped_variant += 1
-                    continue
-
-                if not game.pgn:
+                elif not game.pgn:
                     skipped_invalid += 1
-                    continue
+                else:
+                    try:
+                        game_obj, _ = await GameService(self.db).upload_game(
+                            user_id=str(job.user_id),
+                            file_data=game.pgn.encode("utf-8"),
+                            user_color="unknown",
+                        )
+                        game_obj.source_name = f"{account.platform}:{account.username}"
+                        game_obj.source_url = game.url
+                        game_obj.user_color = UserColor.UNKNOWN
+                    except Exception:
+                        skipped_invalid += 1
+                    else:
+                        insert_stmt = pg_insert(IntegrationGame).values(
+                            account_id=account.id,
+                            game_id=game_obj.id,
+                            platform_game_id=game.platform_game_id,
+                            url=game.url,
+                            time_control=game.time_control,
+                            time_class=IGTimeClass(game.time_class),
+                            rated=game.rated,
+                            result=IGResult(game.result),
+                            colour=IGColour(game.colour),
+                            opponent_name=game.opponent_name,
+                            opponent_rating=game.opponent_rating,
+                            played_at=game.played_at,
+                            opening=game.opening,
+                            eco=game.eco,
+                            termination=game.termination,
+                        )
+                        inserted = await self.db.execute(
+                            insert_stmt.on_conflict_do_nothing(
+                                index_elements=["account_id", "platform_game_id"]
+                            )
+                        )
+                        if getattr(inserted, "rowcount", 0) == 0:
+                            duplicates += 1
+                        else:
+                            imported += 1
 
-                game_service = GameService(self.db)
-                try:
-                    game_obj, _moves = await game_service.upload_game(
-                        user_id=str(user_id),
-                        file_data=game.pgn.encode("utf-8"),
-                        user_color="unknown",
-                    )
-                    # Integration-sourced games stay source_type=upload; identity
-                    # lives in source_name/source_url (SourceType has no integrations).
-                    game_obj.source_name = f"{account.platform}:{account.username}"
-                    game_obj.source_url = game.url
-                    game_obj.user_color = UserColor.UNKNOWN
-                except Exception:
-                    skipped_invalid += 1
-                    continue
-
-                insert_stmt = pg_insert(IntegrationGame).values(
-                    account_id=account_id,
-                    game_id=game_obj.id,
-                    platform_game_id=game.platform_game_id,
-                    url=game.url,
-                    time_control=game.time_control,
-                    time_class=IGTimeClass(game.time_class),
-                    rated=game.rated,
-                    result=IGResult(game.result),
-                    colour=IGColour(game.colour),
-                    opponent_name=game.opponent_name,
-                    opponent_rating=game.opponent_rating,
-                    played_at=game.played_at,
-                    opening=game.opening,
-                    eco=game.eco,
-                    termination=game.termination,
-                )
-                # DB unique (account_id, platform_game_id) / game_id is authoritative;
-                # concurrent re-sync must not raise — count as duplicate instead.
-                result = await self.db.execute(
-                    insert_stmt.on_conflict_do_nothing(
-                        index_elements=["account_id", "platform_game_id"]
-                    )
-                )
-                if getattr(result, "rowcount", 0) == 0:
-                    duplicates += 1
-                    continue
-
-                games_imported += 1
-                games_fetched += 1
+                await queue.update_progress(job.id, min(examined / max_games, 0.99))
 
             account.sync_status = SyncStatus.COMPLETED
             account.sync_error_code = None
-            account.imported_count += games_imported
+            account.imported_count += imported
             account.last_synced_at = datetime.now(UTC)
-            await self.db.commit()
-
             await audit_log(
                 self.db,
-                user_id=user_id,
+                user_id=job.user_id,
                 event_type="account_synced",
                 entity_type="integration_account",
-                entity_id=account_id,
+                entity_id=account.id,
                 metadata={
-                    "platform": str(account.platform),
-                    "games_imported": games_imported,
-                    "games_fetched": games_fetched,
+                    "games_imported": imported,
                     "duplicates": duplicates,
                     "skipped_invalid": skipped_invalid,
-                    "skipped_variant": skipped_variant,
                 },
             )
-
-        except UserNotFound:
+            await queue.complete_job(job.id)
+            await self.db.commit()
+            return account
+        except Exception as error:
             account.sync_status = SyncStatus.FAILED
-            account.sync_error_code = SyncErrorCode.USER_NOT_FOUND
+            if isinstance(error, UserNotFound):
+                account.sync_error_code = SyncErrorCode.USER_NOT_FOUND
+            elif isinstance(error, RateLimited):
+                account.sync_error_code = SyncErrorCode.RATE_LIMITED
+            elif isinstance(error, PlatformUnavailable):
+                account.sync_error_code = SyncErrorCode.PLATFORM_UNAVAILABLE
+            else:
+                account.sync_error_code = SyncErrorCode.INTERNAL
+            await queue.fail_job(job.id, str(error), retryable=False)
             await self.db.commit()
             raise
-        except RateLimited:
-            account.sync_status = SyncStatus.FAILED
-            account.sync_error_code = SyncErrorCode.RATE_LIMITED
-            await self.db.commit()
-            raise
-        except PlatformUnavailable:
-            account.sync_status = SyncStatus.FAILED
-            account.sync_error_code = SyncErrorCode.PLATFORM_UNAVAILABLE
-            await self.db.commit()
-            raise
-        except Exception:
-            account.sync_status = SyncStatus.FAILED
-            account.sync_error_code = SyncErrorCode.INTERNAL
-            await self.db.commit()
-            raise
-
-        return account
 
     async def list_games(
         self,

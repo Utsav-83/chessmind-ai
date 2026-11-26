@@ -25,7 +25,9 @@ from app.schemas.integration import (
     IntegrationGame,
     IntegrationGamePage,
     IntegrationOpponent,
+    IntegrationSyncRequest,
 )
+from app.schemas.job import JobResponse
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
@@ -172,6 +174,60 @@ async def delete_account(
             ErrorCodes.NOT_FOUND, "Account not found", status.HTTP_404_NOT_FOUND
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/accounts/{id}/sync",
+    response_model=JobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="syncIntegrationAccount",
+    responses={
+        401: {"description": "Not authenticated"},
+        404: {"description": "Account not found"},
+        409: {"description": "Sync already in progress"},
+        422: {"description": "Invalid date range"},
+        429: {"description": "Platform rate limited"},
+        502: {"description": "Platform unavailable"},
+    },
+)
+async def sync_account(
+    id: UUID,
+    request: IntegrationSyncRequest | None = None,
+    user: User = Depends(get_current_user),
+    service: IntegrationService = Depends(get_integration_service),
+) -> JobResponse:
+    """Queue an account sync and return its pollable job."""
+    sync_request = request or IntegrationSyncRequest()
+    job = await service.sync_account(
+        id,
+        user.id,
+        max_games=sync_request.max_games,
+        since=sync_request.since,
+        until=sync_request.until,
+        time_class=sync_request.filters.time_class,
+        rated=sync_request.filters.rated,
+    )
+    await service.db.commit()
+    await service.db.refresh(job)
+    return JobResponse(
+        id=job.id,
+        game_id=job.game_id,
+        integration_account_id=job.integration_account_id,
+        user_id=job.user_id,
+        status=job.status.value,
+        progress=job.progress,
+        job_type=job.job_type.value,
+        settings_json=job.settings_json,
+        engine_name=job.engine_name,
+        engine_version=job.engine_version,
+        depth=job.depth,
+        time_limit_ms=job.time_limit_ms,
+        multipv=job.multipv,
+        error=job.error,
+        created_at=job.created_at.isoformat(),
+        started_at=job.started_at.isoformat() if job.started_at else None,
+        finished_at=job.finished_at.isoformat() if job.finished_at else None,
+    )
 
 
 @router.get(

@@ -3,8 +3,7 @@
 import asyncio
 import signal
 import uuid
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import get_settings
 from app.core.database import async_session_maker
 from app.core.logging import get_logger, setup_logging
+from app.integrations.service import IntegrationService
 from app.models.analysis_job import JobType
 from app.models.worker_heartbeat import WorkerHeartbeat
 from app.services.analysis import create_analysis_service
@@ -27,7 +27,7 @@ class Worker:
 
     def __init__(
         self,
-        worker_id: Optional[str] = None,
+        worker_id: str | None = None,
         heartbeat_interval: int = 10,
         stale_threshold: int = 60,
     ) -> None:
@@ -90,7 +90,13 @@ class Worker:
             if job is None:
                 return
 
-            logger.info("job_claimed", worker_id=self.worker_id, job_id=str(job.id), game_id=str(job.game_id), job_type=job.job_type.value)
+            logger.info(
+                "job_claimed",
+                worker_id=self.worker_id,
+                job_id=str(job.id),
+                game_id=str(job.game_id),
+                job_type=job.job_type.value,
+            )
 
             # Process the job based on type
             try:
@@ -106,14 +112,26 @@ class Worker:
                         explanation_service = await create_explanation_service(session)
                         await explanation_service.generate_explanation(uuid.UUID(pos_id))
                     else:
-                        raise ValueError("Explain job missing position_analysis_id in settings_json")
+                        raise ValueError(
+                            "Explain job missing position_analysis_id in settings_json"
+                        )
                 elif job.job_type == JobType.PUZZLE_VERIFY:
                     await PuzzleWorkflow(session).run_verification_job(job.id)
+                elif job.job_type == JobType.INTEGRATION_SYNC:
+                    await IntegrationService(session).run_sync_job(job.id)
                 else:
                     raise ValueError(f"Unknown job type: {job.job_type.value}")
             except Exception as e:
-                logger.error("job_processing_failed", worker_id=self.worker_id, job_id=str(job.id), error=str(e))
-                # The service handles marking the job as failed
+                logger.error(
+                    "job_processing_failed",
+                    worker_id=self.worker_id,
+                    job_id=str(job.id),
+                    error=str(e),
+                )
+                if job.job_type == JobType.INTEGRATION_SYNC:
+                    await job_queue.fail_job(job.id, str(e), retryable=False)
+                # Other job services mark their own failures; integration jobs
+                # are also failed here for errors before account loading.
             finally:
                 await session.commit()
 
@@ -132,7 +150,7 @@ class Worker:
         """Update heartbeat for all jobs this worker is processing."""
         async with self._sessions()() as session:
             job_queue = JobQueue(session)
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             heartbeat_stmt = pg_insert(WorkerHeartbeat).values(
                 worker_id=self.worker_id,
                 last_seen_at=now,
@@ -185,7 +203,7 @@ class Worker:
 async def main() -> None:
     """Main entry point for the worker."""
     setup_logging()
-    settings = get_settings()
+    get_settings()
 
     worker = Worker()
 

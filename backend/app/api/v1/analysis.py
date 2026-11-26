@@ -81,6 +81,7 @@ async def start_analysis(
     return JobResponse(
         id=job.id,
         game_id=job.game_id,
+        integration_account_id=job.integration_account_id,
         user_id=job.user_id,
         status=job.status.value,
         progress=job.progress,
@@ -159,6 +160,7 @@ async def start_explanation(
     return JobResponse(
         id=job.id,
         game_id=job.game_id,
+        integration_account_id=job.integration_account_id,
         user_id=job.user_id,
         status=job.status.value,
         progress=job.progress,
@@ -262,6 +264,7 @@ async def get_analysis_job(
     return JobResponse(
         id=job.id,
         game_id=job.game_id,
+        integration_account_id=job.integration_account_id,
         user_id=job.user_id,
         status=job.status.value,
         progress=job.progress,
@@ -330,6 +333,7 @@ async def retry_analysis_job(
     return JobResponse(
         id=job.id,
         game_id=job.game_id,
+        integration_account_id=job.integration_account_id,
         user_id=job.user_id,
         status=job.status.value,
         progress=job.progress,
@@ -402,6 +406,7 @@ async def cancel_analysis_job(
     return JobResponse(
         id=job.id,
         game_id=job.game_id,
+        integration_account_id=job.integration_account_id,
         user_id=job.user_id,
         status=job.status.value,
         progress=job.progress,

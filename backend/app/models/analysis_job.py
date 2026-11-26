@@ -22,6 +22,7 @@ class JobType(enum.StrEnum):
     ANALYSIS = "analysis"
     EXPLAIN = "explain"
     PUZZLE_VERIFY = "puzzle_verify"
+    INTEGRATION_SYNC = "integration_sync"
 
 
 class AnalysisJob(Base, UUIDMixin, TimestampMixin):
