@@ -664,6 +664,17 @@ class TestIntegrationSyncRoute:
             client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
         ).run_sync_job(UUID(queued.json()["id"]))
 
+        imported_game_ids = list(
+            (
+                await db_session.execute(
+                    select(IntegrationGame.game_id).where(
+                        IntegrationGame.account_id == account_id
+                    )
+                )
+            ).scalars().all()
+        )
+        assert imported_game_ids
+
         deleted = await integration_api.delete(
             f"/api/v1/integrations/accounts/{account_id}", params={"delete_games": True}
         )
@@ -674,11 +685,10 @@ class TestIntegrationSyncRoute:
                 select(IntegrationGame).where(IntegrationGame.account_id == account_id)
             )
         ).scalars().all()
-        assert not (
-            await db_session.execute(
-                select(Game).where(Game.source_name == "chess_com:alice")
-            )
+        remaining_games = (
+            await db_session.execute(select(Game.id).where(Game.id.in_(imported_game_ids)))
         ).scalars().all()
+        assert not remaining_games
 
     @pytest.mark.asyncio
     async def test_worker_records_rate_limit_and_fails_job(

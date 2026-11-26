@@ -159,7 +159,7 @@ async def test_mounted_integrations_status_envelope_retry_after_and_ownership(
     integrations_client.cookies.clear()
     unauthenticated = await integrations_client.get("/api/v1/integrations/accounts")
     assert unauthenticated.status_code == 401
-    assert unauthenticated.json()["error"]["code"] == ErrorCodes.UNAUTHENTICATED.value
+    assert unauthenticated.json()["error"]["code"] == ErrorCodes.UNAUTHENTICATED
     integrations_client.cookies.set("chessmind_session", auth_token)
 
     other_user = User(
@@ -186,7 +186,7 @@ async def test_mounted_integrations_status_envelope_retry_after_and_ownership(
         f"/api/v1/integrations/accounts/{other_account.id}"
     )
     assert cross_user.status_code == 404
-    assert cross_user.json()["error"]["code"] == ErrorCodes.NOT_FOUND.value
+    assert cross_user.json()["error"]["code"] == ErrorCodes.NOT_FOUND
 
     contract_platform_client.error = RateLimited(37)
     limited = await integrations_client.post(
@@ -195,7 +195,7 @@ async def test_mounted_integrations_status_envelope_retry_after_and_ownership(
     )
     assert limited.status_code == 429
     assert limited.headers["Retry-After"] == "37"
-    assert limited.json()["error"]["code"] == ErrorCodes.RATE_LIMITED.value
+    assert limited.json()["error"]["code"] == ErrorCodes.RATE_LIMITED
 
 
 @pytest.mark.asyncio
@@ -208,5 +208,5 @@ async def test_integration_error_envelope_uses_contract_shape(
         "/api/v1/integrations/accounts/00000000-0000-0000-0000-000000000000"
     )
     assert missing.status_code == 404
-    assert missing.json()["error"]["code"] == ErrorCodes.NOT_FOUND.value
+    assert missing.json()["error"]["code"] == ErrorCodes.NOT_FOUND
     assert missing.json()["error"]["message"]
