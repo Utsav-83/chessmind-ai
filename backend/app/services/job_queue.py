@@ -1,12 +1,9 @@
 """Database-backed job queue using FOR UPDATE SKIP LOCKED."""
 
-import asyncio
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -33,7 +30,7 @@ class JobQueue:
         game_id: uuid.UUID | None,
         user_id: uuid.UUID,
         job_type: JobType = JobType.ANALYSIS,
-        settings: Optional[dict] = None,
+        settings: dict | None = None,
         integration_account_id: uuid.UUID | None = None,
     ) -> AnalysisJob:
         """Create a new queued job.
@@ -61,7 +58,7 @@ class JobQueue:
         await self.session.flush()
         return job
 
-    async def claim_next_job(self, worker_id: str) -> Optional[AnalysisJob]:
+    async def claim_next_job(self, worker_id: str) -> AnalysisJob | None:
         """Claim the next queued job for this worker.
 
         Uses FOR UPDATE SKIP LOCKED to atomically claim a job
@@ -89,8 +86,8 @@ class JobQueue:
 
         # Mark as running
         job.status = JobStatus.RUNNING
-        job.started_at = datetime.now(timezone.utc)
-        job.heartbeat_at = datetime.now(timezone.utc)
+        job.started_at = datetime.now(UTC)
+        job.heartbeat_at = datetime.now(UTC)
         # Store worker_id in settings_json for tracking
         settings = dict(job.settings_json)
         settings["worker_id"] = worker_id
@@ -111,7 +108,7 @@ class JobQueue:
         stmt = (
             update(AnalysisJob)
             .where(AnalysisJob.id == job_id)
-            .values(heartbeat_at=datetime.now(timezone.utc))
+            .values(heartbeat_at=datetime.now(UTC))
         )
         result = await self.session.execute(stmt)
         return result.rowcount > 0
@@ -121,8 +118,8 @@ class JobQueue:
         job_id: uuid.UUID,
         progress: float,
         *,
-        engine_name: Optional[str] = None,
-        engine_version: Optional[str] = None,
+        engine_name: str | None = None,
+        engine_version: str | None = None,
     ) -> bool:
         """Update job progress.
 
@@ -135,7 +132,7 @@ class JobQueue:
         Returns:
             True if job was found and updated, False otherwise.
         """
-        values: dict = {"progress": progress, "heartbeat_at": datetime.now(timezone.utc)}
+        values: dict = {"progress": progress, "heartbeat_at": datetime.now(UTC)}
         if engine_name:
             values["engine_name"] = engine_name
         if engine_version:
@@ -149,8 +146,8 @@ class JobQueue:
         self,
         job_id: uuid.UUID,
         *,
-        engine_name: Optional[str] = None,
-        engine_version: Optional[str] = None,
+        engine_name: str | None = None,
+        engine_version: str | None = None,
     ) -> bool:
         """Mark a job as completed.
 
@@ -168,8 +165,8 @@ class JobQueue:
             .values(
                 status=JobStatus.COMPLETED,
                 progress=1.0,
-                finished_at=datetime.now(timezone.utc),
-                heartbeat_at=datetime.now(timezone.utc),
+                finished_at=datetime.now(UTC),
+                heartbeat_at=datetime.now(UTC),
                 engine_name=engine_name,
                 engine_version=engine_version,
             )
@@ -200,8 +197,8 @@ class JobQueue:
             .values(
                 status=JobStatus.FAILED,
                 error=error,
-                finished_at=datetime.now(timezone.utc),
-                heartbeat_at=datetime.now(timezone.utc),
+                finished_at=datetime.now(UTC),
+                heartbeat_at=datetime.now(UTC),
             )
         )
         result = await self.session.execute(stmt)
@@ -222,14 +219,14 @@ class JobQueue:
             .where(AnalysisJob.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))
             .values(
                 status=JobStatus.CANCELLED,
-                finished_at=datetime.now(timezone.utc),
-                heartbeat_at=datetime.now(timezone.utc),
+                finished_at=datetime.now(UTC),
+                heartbeat_at=datetime.now(UTC),
             )
         )
         result = await self.session.execute(stmt)
         return result.rowcount > 0
 
-    async def get_job(self, job_id: uuid.UUID) -> Optional[AnalysisJob]:
+    async def get_job(self, job_id: uuid.UUID) -> AnalysisJob | None:
         """Get a job by ID with relationships loaded."""
         stmt = (
             select(AnalysisJob)
@@ -248,7 +245,7 @@ class JobQueue:
         Returns:
             Number of jobs requeued.
         """
-        cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_threshold_seconds)
+        cutoff = datetime.now(UTC) - timedelta(seconds=stale_threshold_seconds)
 
         # Find running jobs with old heartbeat
         stmt = select(AnalysisJob.id).where(
@@ -280,7 +277,7 @@ class JobQueue:
     async def get_user_jobs(
         self,
         user_id: uuid.UUID,
-        status: Optional[JobStatus] = None,
+        status: JobStatus | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> list[AnalysisJob]:

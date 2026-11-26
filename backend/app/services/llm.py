@@ -3,10 +3,9 @@
 import asyncio
 import json
 import os
-import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from tenacity import (
@@ -157,12 +156,12 @@ class OpenAIProvider(LLMProvider):
         self,
         api_key: str,
         model: str = "gpt-4o-mini",
-        base_url: Optional[str] = None,
+        base_url: str | None = None,
     ) -> None:
         self.api_key = api_key
         self.model = model
         self.base_url = base_url or "https://api.openai.com/v1"
-        self._client: Optional[Any] = None
+        self._client: Any | None = None
 
     def _get_client(self) -> Any:
         if self._client is None:

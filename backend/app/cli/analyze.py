@@ -13,10 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from app.engine import EngineConfig, analyze_position
 from app.engine.math import (
+    DEFAULT_K,
+    DEFAULT_THRESHOLDS,
     classify_move_for_mover,
     detect_critical_moments,
-    DEFAULT_THRESHOLDS,
-    DEFAULT_K,
 )
 
 

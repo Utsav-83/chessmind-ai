@@ -1,19 +1,17 @@
 """Coach service: game-aware Q&A with deterministic context selection and validation."""
 
-import json
 import uuid
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import chess
-
-from app.engine.math import DEFAULT_K, win_probability
-from app.models import Explanation, Game, PositionAnalysis
-from app.services.explanation import ContextPacket, ExplanationValidator, ExplanationService
-from app.services.llm import LLMProvider, LLMResponse, create_llm_provider
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.engine.math import win_probability
+from app.models import Game, PositionAnalysis
+from app.services.explanation import ContextPacket, ExplanationService, ExplanationValidator
+from app.services.llm import create_llm_provider
 
 # JSON Schema for coach output validation
 COACH_SCHEMA = {
@@ -52,8 +50,8 @@ class CoachService:
     def __init__(
         self,
         session: AsyncSession,
-        llm_provider: Optional[Any] = None,
-        explanation_service: Optional[ExplanationService] = None,
+        llm_provider: Any | None = None,
+        explanation_service: ExplanationService | None = None,
     ) -> None:
         self.session = session
         self.llm_provider = llm_provider or create_llm_provider()

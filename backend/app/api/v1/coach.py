@@ -1,6 +1,7 @@
 """Coach API routes."""
 
 import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select

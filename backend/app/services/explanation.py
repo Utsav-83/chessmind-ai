@@ -3,21 +3,19 @@
 import json
 import uuid
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import chess
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.engine.math import (
     DEFAULT_K,
     LabelThresholds,
-    classify_move_for_mover,
     win_probability,
 )
 from app.models import Explanation, PositionAnalysis
-from app.services.llm import LLMProvider, LLMResponse, LLMTimeoutError, create_llm_provider
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.services.llm import LLMResponse, create_llm_provider
 
 # JSON Schema for LLM output validation
 EXPLANATION_SCHEMA = {
@@ -106,14 +104,14 @@ class ContextPacket:
     ply: int
     fen: str
     side_to_move: str
-    played_move: Optional[str]
-    best_move: Optional[str]
+    played_move: str | None
+    best_move: str | None
     pv: list[str]
-    eval_before_cp: Optional[int]
-    eval_before_mate: Optional[int]
-    eval_after_cp: Optional[int]
-    eval_after_mate: Optional[int]
-    eval_loss: Optional[float]
+    eval_before_cp: int | None
+    eval_before_mate: int | None
+    eval_after_cp: int | None
+    eval_after_mate: int | None
+    eval_loss: float | None
     label: str
     depth: int
     nodes: int
@@ -135,7 +133,7 @@ class ContextPacket:
         ]
 
         # Format evaluations
-        def fmt_eval(cp: Optional[int], mate: Optional[int]) -> str:
+        def fmt_eval(cp: int | None, mate: int | None) -> str:
             if mate is not None:
                 return f"mate in {abs(mate)} ({'White' if mate > 0 else 'Black'})"
             if cp is not None:
@@ -253,7 +251,7 @@ class ExplanationValidator:
 
         return errors
 
-    def _fmt_eval_str(self, cp: Optional[int], mate: Optional[int]) -> Optional[str]:
+    def _fmt_eval_str(self, cp: int | None, mate: int | None) -> str | None:
         if mate is not None:
             return f"mate in {abs(mate)}"
         if cp is not None:
@@ -314,8 +312,8 @@ class ExplanationService:
     def __init__(
         self,
         session: AsyncSession,
-        llm_provider: Optional[Any] = None,
-        thresholds: Optional[LabelThresholds] = None,
+        llm_provider: Any | None = None,
+        thresholds: LabelThresholds | None = None,
     ) -> None:
         self.session = session
         self.llm_provider = llm_provider or create_llm_provider()
@@ -342,7 +340,7 @@ class ExplanationService:
                 content = await self._generate_with_validation(packet)
                 validation_status = "valid" if attempt == 0 else "regenerated"
                 return await self._store_explanation(pos, content, validation_status)
-            except ValueError as e:
+            except ValueError:
                 if attempt == 0:
                     # Feed error back for regeneration
                     continue
@@ -356,7 +354,7 @@ class ExplanationService:
     def _build_packet(self, pos: PositionAnalysis) -> ContextPacket:
         """Build context packet from PositionAnalysis."""
         # Compute evaluations as text
-        def fmt_eval(cp: Optional[int], mate: Optional[int]) -> str:
+        def fmt_eval(cp: int | None, mate: int | None) -> str:
             if mate is not None:
                 return f"mate in {abs(mate)}"
             if cp is not None:
@@ -448,7 +446,7 @@ class ExplanationService:
             "caveats": "Fallback template - LLM generation failed.",
         }
 
-    def _fmt_eval(self, cp: Optional[int], mate: Optional[int]) -> str:
+    def _fmt_eval(self, cp: int | None, mate: int | None) -> str:
         if mate is not None:
             return f"mate in {abs(mate)}"
         if cp is not None:
@@ -485,7 +483,7 @@ class ExplanationService:
         # Regenerate
         pos = await self.session.get(Explanation, explanation_id)
         if pos is None:
-            raise ValueError(f"PositionAnalysis not found")
+            raise ValueError("PositionAnalysis not found")
 
         new_content = await self.generate_explanation(explanation.position_analysis_id)
         explanation.explanation_json = new_content.explanation_json
@@ -496,7 +494,7 @@ class ExplanationService:
 
 async def create_explanation_service(
     session: AsyncSession,
-    llm_provider: Optional[Any] = None,
+    llm_provider: Any | None = None,
 ) -> ExplanationService:
     """Factory to create ExplanationService."""
     return ExplanationService(session, llm_provider)
