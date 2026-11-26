@@ -33,19 +33,32 @@ Examples:
     )
     parser.add_argument("pgn_file", nargs="?", help="PGN file to analyze (or stdin if omitted)")
     parser.add_argument("--json", action="store_true", help="Output JSON instead of table")
-    parser.add_argument("--depth", type=int, default=None, help="Analysis depth (overrides STOCKFISH_DEPTH)")
-    parser.add_argument("--nodes", type=int, default=None, help="Node limit (overrides STOCKFISH_NODES)")
-    parser.add_argument("--movetime", type=int, default=None, help="Time limit in ms (overrides STOCKFISH_MOVETIME_MS)")
-    parser.add_argument("--cp-tolerance", type=int, default=10, help="CP tolerance for golden file comparison")
+    parser.add_argument(
+        "--depth", type=int, default=None, help="Analysis depth (overrides STOCKFISH_DEPTH)"
+    )
+    parser.add_argument(
+        "--nodes", type=int, default=None, help="Node limit (overrides STOCKFISH_NODES)"
+    )
+    parser.add_argument(
+        "--movetime",
+        type=int,
+        default=None,
+        help="Time limit in ms (overrides STOCKFISH_MOVETIME_MS)",
+    )
+    parser.add_argument(
+        "--cp-tolerance",
+        type=int,
+        default=10,
+        help="CP tolerance for golden file comparison",
+    )
     return parser.parse_args()
 
 
 def load_pgn(path: str | None) -> chess.pgn.Game:
     """Load PGN from file or stdin."""
     if path is None or path == "-":
-        import sys
         return chess.pgn.read_game(sys.stdin)
-    with open(path) as f:
+    with Path(path).open() as f:
         game = chess.pgn.read_game(f)
     if game is None:
         raise ValueError(f"Failed to parse PGN from {path}")
@@ -84,7 +97,10 @@ async def analyze_game(game: chess.pgn.Game, config: EngineConfig) -> list[dict]
 def format_table(results: list[dict]) -> str:
     """Format results as a human-readable table."""
     lines = []
-    lines.append(f"{'Ply':>3}  {'Side':<5}  {'Move':<6}  {'Best':<6}  {'Eval':>8}  {'Mate':>6}  {'Depth':>5}  {'Nodes':>10}")
+    lines.append(
+        f"{'Ply':>3}  {'Side':<5}  {'Move':<6}  {'Best':<6}  {'Eval':>8}  "
+        f"{'Mate':>6}  {'Depth':>5}  {'Nodes':>10}"
+    )
     lines.append("-" * 80)
 
     for r in results:
@@ -161,7 +177,7 @@ async def main() -> int:
     try:
         game = load_pgn(args.pgn_file)
     except Exception as e:
-        print(f"Error loading PGN: {e}", file=sys.stderr)
+        sys.stderr.write(f"Error loading PGN: {e}\n")
         return 1
 
     # Build config
@@ -176,14 +192,14 @@ async def main() -> int:
     try:
         config.validate()
     except Exception as e:
-        print(f"Config error: {e}", file=sys.stderr)
+        sys.stderr.write(f"Config error: {e}\n")
         return 1
 
     # Analyze
     try:
         results = await analyze_game(game, config)
     except Exception as e:
-        print(f"Analysis error: {e}", file=sys.stderr)
+        sys.stderr.write(f"Analysis error: {e}\n")
         return 1
 
     # Enrich
@@ -200,15 +216,28 @@ async def main() -> int:
             },
             "positions": results,
         }
-        print(json.dumps(output, indent=2))
+        sys.stdout.write(json.dumps(output, indent=2) + "\n")
     else:
-        print(format_table_with_classification(results))
+        sys.stdout.write(format_table_with_classification(results) + "\n")
 
         # Summary
         total = len(results)
-        accuracy = sum(1 for r in results if r.get("classification", {}).get("label") == "best") / total * 100 if total else 100
+        accuracy = (
+            sum(
+                1
+                for r in results
+                if r.get("classification", {}).get("label") == "best"
+            )
+            / total
+            * 100
+            if total
+            else 100
+        )
         critical_count = sum(1 for r in results if r.get("is_critical"))
-        print(f"\nSummary: {total} plies, {accuracy:.1f}% best moves, {critical_count} critical moments")
+        sys.stdout.write(
+            f"\nSummary: {total} plies, {accuracy:.1f}% best moves, "
+            f"{critical_count} critical moments\n"
+        )
 
     return 0
 
