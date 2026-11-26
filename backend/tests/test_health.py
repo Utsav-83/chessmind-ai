@@ -1,5 +1,10 @@
+from datetime import UTC, datetime
+
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.worker_heartbeat import WorkerHeartbeat
 
 
 class TestHealthEndpoint:
@@ -31,3 +36,19 @@ class TestHealthEndpoint:
         data = response.json()
         # In test environment with test database, database should be ok
         assert data["database"] == "ok"
+
+    @pytest.mark.asyncio
+    async def test_NFR_07_health_reports_recent_worker_heartbeat(
+        self, db_session: AsyncSession, client: AsyncClient
+    ):
+        db_session.add(
+            WorkerHeartbeat(worker_id="health-test-worker", last_seen_at=datetime.now(UTC))
+        )
+        await db_session.flush()
+
+        response = await client.get("/api/v1/health")
+        age = response.json()["worker_heartbeat_age_seconds"]
+
+        assert response.status_code == 200
+        assert isinstance(age, (int, float))
+        assert 0 <= age < 5

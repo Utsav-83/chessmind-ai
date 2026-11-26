@@ -2,7 +2,7 @@ import enum
 import uuid
 
 from sqlalchemy import Enum as SQLEnum
-from sqlalchemy import ForeignKey, Index, String
+from sqlalchemy import ForeignKey, Index, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,6 +25,8 @@ class VerificationStatus(enum.StrEnum):
     VERIFIED = "verified"
     REJECTED_AMBIGUOUS = "rejected_ambiguous"
     REJECTED_UNSTABLE = "rejected_unstable"
+    REJECTED_NOT_WINNING = "rejected_not_winning"
+    REJECTED_ILLEGAL_SOLUTION = "rejected_illegal_solution"
 
 
 class Puzzle(Base, UUIDMixin, TimestampMixin):
@@ -55,6 +57,9 @@ class Puzzle(Base, UUIDMixin, TimestampMixin):
     verification_status: Mapped[VerificationStatus] = mapped_column(
         SQLEnum(VerificationStatus), nullable=False, default=VerificationStatus.PENDING
     )
+    verification_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    verification_depth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    engine_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     source_game = relationship("Game", back_populates="puzzles")
     attempts = relationship("PuzzleAttempt", back_populates="puzzle", lazy="dynamic")

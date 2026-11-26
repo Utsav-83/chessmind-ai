@@ -30,6 +30,7 @@ from app.models import (
     PlayerProfile,
     Puzzle,
     PuzzleAttempt,
+    PuzzleHintState,
     Recommendation,
     User,
 )
@@ -47,6 +48,7 @@ SEEDED_USER_SCOPED_TABLES = {
     "analysis_jobs",
     "puzzles",
     "puzzle_attempts",
+    "puzzle_hint_states",
     "player_profiles",
     "recommendations",
     "audit_events",
@@ -380,7 +382,7 @@ class TestUsersRoutes:
 
 
 class TestDeletionCompleteness:
-    def test_every_user_scoped_table_is_covered(self):
+    def test_NFR_05_every_user_scoped_table_is_covered(self):
         found = set(user_scoped_tables())
         missing = found - SEEDED_USER_SCOPED_TABLES
         extra = SEEDED_USER_SCOPED_TABLES - found
@@ -390,7 +392,7 @@ class TestDeletionCompleteness:
         )
         assert not extra, f"Seeded tables no longer carry a user column: {sorted(extra)}"
 
-    async def test_deletion_removes_rows_from_every_user_scoped_table(
+    async def test_NFR_05_deletion_removes_rows_from_every_user_scoped_table(
         self, client: AsyncClient, db_session: AsyncSession
     ):
         await register(client)
@@ -420,6 +422,7 @@ class TestDeletionCompleteness:
         await db_session.flush()
 
         attempt = PuzzleAttempt(puzzle_id=puzzle.id, user_id=uid)
+        hint_state = PuzzleHintState(user_id=uid, puzzle_id=puzzle.id, hints_used=1)
         recommendation = Recommendation(
             user_id=uid, theme="fork", reason="practise forks", priority=1
         )
@@ -434,7 +437,7 @@ class TestDeletionCompleteness:
             imported_count=0,
             ownership_verified=False,
         )
-        db_session.add_all([attempt, recommendation, integration])
+        db_session.add_all([attempt, hint_state, recommendation, integration])
         await db_session.flush()
 
         # The register call already wrote an audit_events row for this user

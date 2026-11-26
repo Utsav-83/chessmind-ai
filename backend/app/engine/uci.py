@@ -6,10 +6,8 @@ All scores normalized to White's perspective per AGENTS.md rule 4.
 
 import asyncio
 import os
-import shlex
-import signal
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 import chess
@@ -28,11 +26,11 @@ class EngineConfig:
 
     @classmethod
     def from_env(cls) -> "EngineConfig":
-        path = os.environ.get("STOCKFISH_PATH", "/usr/local/bin/stockfish")
+        path = os.environ.get("STOCKFISH_PATH", "")
         threads = int(os.environ.get("STOCKFISH_THREADS", "1"))
         hash_mb = int(os.environ.get("STOCKFISH_HASH", "64"))
         multipv = int(os.environ.get("STOCKFISH_MULTIPV", "1"))
-        depth = int(os.environ["STOCKFISH_DEPTH"]) if "STOCKFISH_DEPTH" in os.environ else None
+        depth = int(os.environ.get("STOCKFISH_DEPTH", "16"))
         nodes = int(os.environ["STOCKFISH_NODES"]) if "STOCKFISH_NODES" in os.environ else None
         movetime_ms = int(os.environ["STOCKFISH_MOVETIME_MS"]) if "STOCKFISH_MOVETIME_MS" in os.environ else None
         return cls(path=path, threads=threads, hash_mb=hash_mb, multipv=multipv, depth=depth, nodes=nodes, movetime_ms=movetime_ms)
@@ -81,6 +79,17 @@ class AnalysisResult:
     info: EngineInfo
     bestmove: BestMove
     engine_id_name: str
+    variations: tuple[EngineInfo, ...] = ()
+
+
+def _white_perspective(info: EngineInfo, side_to_move: chess.Color) -> EngineInfo:
+    if side_to_move == chess.WHITE:
+        return info
+    return replace(
+        info,
+        score_cp=-info.score_cp if info.score_cp is not None else None,
+        score_mate=-info.score_mate if info.score_mate is not None else None,
+    )
 
 
 class StockfishProcess:
@@ -240,11 +249,9 @@ class StockfishProcess:
         go_cmd = " ".join(go_parts)
 
         # Send position + go
-        fen = board.fen()
-        moves = " ".join(m.uci() for m in board.move_stack) if board.move_stack else ""
-        pos_cmd = f"position fen {fen}"
-        if moves:
-            pos_cmd += f" moves {moves}"
+        # The complete FEN already describes the current position. Replaying
+        # board.move_stack after that FEN would apply the game twice.
+        pos_cmd = f"position fen {board.fen()}"
 
         await self._send_command(pos_cmd)
         await self._send_command(go_cmd)
@@ -260,7 +267,7 @@ class StockfishProcess:
             if line.startswith("info "):
                 info = self._parse_info(line)
                 if info is not None:
-                    info_lines.append(info)
+                    info_lines.append(_white_perspective(info, board.turn))
             elif line.startswith("bestmove "):
                 bestmove = self._parse_bestmove(line)
                 break
@@ -268,13 +275,26 @@ class StockfishProcess:
         if bestmove is None:
             raise EngineError("Engine did not return bestmove")
 
-        # Return the last (deepest) info line
-        final_info = info_lines[-1] if info_lines else EngineInfo()
+        # MultiPV emits several info lines at the final depth. Keep the newest
+        # line for each rank and return rank one as the primary result.
+        variations: tuple[EngineInfo, ...] = ()
+        if info_lines:
+            deepest = max(info.depth or 0 for info in info_lines)
+            by_rank: dict[int, EngineInfo] = {}
+            for info in info_lines:
+                if (info.depth or 0) == deepest:
+                    by_rank[info.multipv or 1] = info
+            variations = tuple(by_rank[rank] for rank in sorted(by_rank))
+        final_info = next(
+            (info for info in variations if info.multipv in (None, 1)),
+            info_lines[-1] if info_lines else EngineInfo(),
+        )
 
         return AnalysisResult(
             info=final_info,
             bestmove=bestmove,
             engine_id_name=self._engine_id_name,
+            variations=variations,
         )
 
     def _parse_info(self, line: str) -> Optional[EngineInfo]:

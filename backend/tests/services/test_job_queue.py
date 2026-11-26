@@ -388,10 +388,10 @@ class TestEndToEnd:
     """End-to-end integration tests with fake engine."""
 
     @pytest.mark.asyncio
-    async def test_qxf7_completes_with_7_positions(self, db_session: AsyncSession, test_user: User) -> None:
-        """The Qxf7# fixture completes with 7 position rows (one per ply)."""
-        from app.engine.math import DEFAULT_THRESHOLDS, DEFAULT_K
-
+    async def test_FR_04_qxf7_completes_with_8_positions(
+        self, db_session: AsyncSession, test_user: User
+    ) -> None:
+        """The Qxf7# fixture stores the initial position and all seven plies."""
         # Qxf7# game: 1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#
         pgn = """[Event "Test"]
 [White "A"]
@@ -409,36 +409,16 @@ class TestEndToEnd:
         db_session.add(game)
         await db_session.flush()
 
-        # Mock engine responses for each position (2 calls per position: before and after move)
+        # One engine result per board position: the initial position plus seven plies.
         fake_responses = [
-            # Position 1: after 1. e4 (before move)
+            {"best_move": "e2e4", "score_cp": 0, "pv": ["e2e4"], "depth": 10, "nodes": 1000},
             {"best_move": "e7e5", "score_cp": 20, "pv": ["e7e5"], "depth": 10, "nodes": 1000},
-            # Position 1: after 1. e4 (after move 1...e5)
             {"best_move": "d1h5", "score_cp": 15, "pv": ["d1h5"], "depth": 10, "nodes": 1000},
-            # Position 2: after 1... e5 (before move)
-            {"best_move": "d1h5", "score_cp": 15, "pv": ["d1h5"], "depth": 10, "nodes": 1000},
-            # Position 2: after 2. Qh5 (after move 2...Nc6)
             {"best_move": "b8c6", "score_cp": 10, "pv": ["b8c6"], "depth": 10, "nodes": 1000},
-            # Position 3: after 2. Qh5 (before move)
-            {"best_move": "b8c6", "score_cp": 10, "pv": ["b8c6"], "depth": 10, "nodes": 1000},
-            # Position 3: after 2... Nc6 (after move 3. Bc4)
             {"best_move": "f1c4", "score_cp": 5, "pv": ["f1c4"], "depth": 10, "nodes": 1000},
-            # Position 4: after 3. Bc4 (before move)
-            {"best_move": "f1c4", "score_cp": 5, "pv": ["f1c4"], "depth": 10, "nodes": 1000},
-            # Position 4: after 3... Bc4 (after move 3...Nf6)
             {"best_move": "g8f6", "score_cp": 0, "pv": ["g8f6"], "depth": 10, "nodes": 1000},
-            # Position 5: after 3... Nf6 (before move)
-            {"best_move": "g8f6", "score_cp": 0, "pv": ["g8f6"], "depth": 10, "nodes": 1000},
-            # Position 5: after 4. Qh5 (after move 4...Qxf7#)
             {"best_move": "h5f7", "score_mate": 1, "pv": ["h5f7"], "depth": 10, "nodes": 1000},
-            # Position 6: after 4. Qxf7# (before move - mate)
-            {"best_move": "h5f7", "score_mate": 1, "pv": ["h5f7"], "depth": 10, "nodes": 1000},
-            # Position 6: after mate (game over)
-            {"best_move": "none", "score_mate": -1, "pv": [], "depth": 10, "nodes": 1000},
-            # Position 7: after game over (placeholder)
-            {"best_move": "none", "score_mate": -1, "pv": [], "depth": 10, "nodes": 1000},
-            # Position 7: after game over (placeholder)
-            {"best_move": "none", "score_mate": -1, "pv": [], "depth": 10, "nodes": 1000},
+            {"best_move": "none", "score_mate": 0, "pv": [], "depth": 10, "nodes": 1000},
         ]
 
         with patch("app.services.analysis.analyze_position") as mock_analyze:
@@ -485,15 +465,17 @@ class TestEndToEnd:
             await db_session.commit()
             await analysis_service.run_analysis_job(job.id)
 
-            # Verify 7 positions were analyzed (one per ply)
+            # Verify the initial position and all seven game plies were analyzed.
             from app.models.position_analysis import PositionAnalysis
 
             stmt = select(PositionAnalysis).where(PositionAnalysis.game_id == game.id)
             result = await db_session.execute(stmt)
             analyses = result.scalars().all()
 
-            # Should have 7 positions (one for each ply in the 7-ply game)
-            assert len(analyses) == 7
+            assert len(analyses) == 8
+            assert call_count[0] == 8
+            assert min(row.ply for row in analyses) == 0
+            assert max(row.ply for row in analyses) == 7
 
             # Last position should be mate
             last = analyses[-1]

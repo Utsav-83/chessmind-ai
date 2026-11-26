@@ -12,8 +12,10 @@ from app.models.player_profile import PlayerProfile
 from app.models.position_analysis import PositionAnalysis
 from app.models.puzzle import Puzzle
 from app.models.puzzle_attempt import PuzzleAttempt
+from app.models.puzzle_hint_state import PuzzleHintState
 from app.models.recommendation import Recommendation
 from app.models.user import User
+from app.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
     "Base",
@@ -25,10 +27,12 @@ __all__ = [
     "Explanation",
     "Puzzle",
     "PuzzleAttempt",
+    "PuzzleHintState",
     "PlayerProfile",
     "Recommendation",
     "AuditEvent",
     "HistoricalCandidate",
     "IntegrationAccount",
     "IntegrationGame",
+    "WorkerHeartbeat",
 ]

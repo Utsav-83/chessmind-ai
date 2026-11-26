@@ -12,11 +12,9 @@ settings = get_settings()
 # HTTP methods that mutate state
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
-# Allowed origins for mutating requests
-ALLOWED_ORIGINS: set[str] = {
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-}
+
+def _origin_allowed(origin: str | None) -> bool:
+    return origin is not None and origin in settings.CORS_ORIGINS
 
 
 class OriginCheckMiddleware(BaseHTTPMiddleware):
@@ -46,7 +44,7 @@ class OriginCheckMiddleware(BaseHTTPMiddleware):
         # In production, enforce allowed origins. The response is returned
         # directly: this middleware runs outside the exception-handler stack,
         # so raising would surface as a 500 instead of the contract envelope.
-        if not origin or origin not in ALLOWED_ORIGINS:
+        if not _origin_allowed(origin):
             return JSONResponse(
                 status_code=status.HTTP_403_FORBIDDEN,
                 content={

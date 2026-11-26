@@ -1,21 +1,23 @@
 """Worker entry point: runs the job queue loop."""
 
 import asyncio
-import os
 import signal
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
-from app.core.database import get_engine
+from app.core.database import async_session_maker
 from app.core.logging import get_logger, setup_logging
-from app.models.analysis_job import AnalysisJob, JobStatus, JobType
+from app.models.analysis_job import JobType
+from app.models.worker_heartbeat import WorkerHeartbeat
 from app.services.analysis import create_analysis_service
 from app.services.explanation import create_explanation_service
 from app.services.job_queue import JobQueue
+from app.services.puzzle_workflow import PuzzleWorkflow
 
 logger = get_logger(__name__)
 
@@ -34,23 +36,21 @@ class Worker:
         self.stale_threshold = stale_threshold
         self._running = False
         self._engine = None
-        self._session_factory = None
+        self._session_factory: async_sessionmaker[AsyncSession] | None = None
+
+    def _sessions(self) -> async_sessionmaker[AsyncSession]:
+        if self._session_factory is None:
+            raise RuntimeError("Worker session factory is not initialized")
+        return self._session_factory
 
     async def start(self) -> None:
         """Initialize database connection and start the worker loop."""
-        settings = get_settings()
-        self._engine = create_async_engine(
-            settings.DATABASE_URL,
-            pool_size=5,
-            max_overflow=10,
-            echo=False,
-        )
-        self._session_factory = async_sessionmaker(
-            self._engine, class_=AsyncSession, expire_on_commit=False
-        )
+        self._session_factory = async_session_maker
         self._running = True
 
         logger.info("worker_started", worker_id=self.worker_id)
+
+        await self._update_heartbeats()
 
         # Run the main loop
         await self._run_loop()
@@ -58,8 +58,6 @@ class Worker:
     async def stop(self) -> None:
         """Stop the worker gracefully."""
         self._running = False
-        if self._engine:
-            await self._engine.dispose()
         logger.info("worker_stopped", worker_id=self.worker_id)
 
     async def _run_loop(self) -> None:
@@ -86,7 +84,7 @@ class Worker:
 
     async def _process_one_job(self) -> None:
         """Claim and process a single job."""
-        async with self._session_factory() as session:
+        async with self._sessions()() as session:
             job_queue = JobQueue(session)
             job = await job_queue.claim_next_job(self.worker_id)
             if job is None:
@@ -109,6 +107,8 @@ class Worker:
                         await explanation_service.generate_explanation(uuid.UUID(pos_id))
                     else:
                         raise ValueError("Explain job missing position_analysis_id in settings_json")
+                elif job.job_type == JobType.PUZZLE_VERIFY:
+                    await PuzzleWorkflow(session).run_verification_job(job.id)
                 else:
                     raise ValueError(f"Unknown job type: {job.job_type.value}")
             except Exception as e:
@@ -130,10 +130,22 @@ class Worker:
 
     async def _update_heartbeats(self) -> None:
         """Update heartbeat for all jobs this worker is processing."""
-        async with self._session_factory() as session:
+        async with self._sessions()() as session:
             job_queue = JobQueue(session)
+            now = datetime.now(timezone.utc)
+            heartbeat_stmt = pg_insert(WorkerHeartbeat).values(
+                worker_id=self.worker_id,
+                last_seen_at=now,
+            )
+            await session.execute(
+                heartbeat_stmt.on_conflict_do_update(
+                    index_elements=[WorkerHeartbeat.worker_id],
+                    set_={"last_seen_at": now},
+                )
+            )
             # Find running jobs with this worker's ID in settings
             from sqlalchemy import select
+
             from app.models.analysis_job import AnalysisJob, JobStatus
 
             stmt = select(AnalysisJob).where(
@@ -162,7 +174,7 @@ class Worker:
 
     async def _requeue_stale(self) -> None:
         """Requeue jobs that have been running without heartbeat."""
-        async with self._session_factory() as session:
+        async with self._sessions()() as session:
             job_queue = JobQueue(session)
             count = await job_queue.requeue_stale_jobs(self.stale_threshold)
             if count > 0:
@@ -176,11 +188,15 @@ async def main() -> None:
     settings = get_settings()
 
     worker = Worker()
-    
-    # Handle shutdown signals
-    loop = asyncio.get_event_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, lambda: asyncio.create_task(worker.stop()))
+
+    # Handle shutdown signals (Windows doesn't support add_signal_handler)
+    try:
+        loop = asyncio.get_event_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, lambda: asyncio.create_task(worker.stop()))
+    except NotImplementedError:
+        # Windows: signals not supported, rely on KeyboardInterrupt
+        pass
 
     try:
         await worker.start()

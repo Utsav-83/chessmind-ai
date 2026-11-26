@@ -1,37 +1,13 @@
-"""Integration tests marked @pytest.mark.engine.
-
-These require Stockfish binary to be available at STOCKFISH_PATH or in PATH.
-Auto-skipped with clear reason when Stockfish isn't found.
-"""
-
-import os
-import pytest
+"""Integration tests marked @pytest.mark.engine; Stockfish is required."""
 
 import chess
+import pytest
 
 from app.engine import EngineConfig, analyze_position
+from app.services.puzzle import verify_puzzle_position
 
 
-# Skip marker for engine tests
-def _stockfish_available() -> bool:
-    path = os.environ.get("STOCKFISH_PATH")
-    if path and os.path.exists(path) and os.access(path, os.X_OK):
-        return True
-    # Check PATH
-    for p in os.environ.get("PATH", "").split(os.pathsep):
-        candidate = os.path.join(p, "stockfish")
-        if os.path.exists(candidate) and os.access(candidate, os.X_OK):
-            return True
-    return False
-
-
-engine_test = pytest.mark.skipif(
-    not _stockfish_available(),
-    reason="Stockfish not found at STOCKFISH_PATH or in PATH; set STOCKFISH_PATH to run engine tests",
-)
-
-
-@engine_test
+@pytest.mark.engine
 class TestEngineIntegration:
     """Integration tests with real Stockfish."""
 
@@ -52,6 +28,31 @@ class TestEngineIntegration:
         assert result.bestmove.move != ""
 
     @pytest.mark.asyncio
+    async def test_FR_12_rook_endgame_puzzle_verifies(self, config: EngineConfig) -> None:
+        result = await verify_puzzle_position(
+            "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", config
+        )
+        assert result.verified
+        assert result.solution_json is not None
+        assert result.solution_json["solver_moves"][0] == "a1a8"
+
+    @pytest.mark.asyncio
+    async def test_FR_12_two_mating_moves_are_ambiguous(self, config: EngineConfig) -> None:
+        result = await verify_puzzle_position(
+            "6k1/5ppp/8/8/8/8/1Q3PPP/R5K1 w - - 0 1", config
+        )
+        assert not result.verified
+        assert result.reason == "ambiguous"
+
+    @pytest.mark.asyncio
+    async def test_FR_12_starting_position_is_not_winning(self, config: EngineConfig) -> None:
+        result = await verify_puzzle_position(
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", config
+        )
+        assert not result.verified
+        assert result.reason == "not_winning"
+
+    @pytest.mark.asyncio
     async def test_starting_position_analysis(self, config: EngineConfig) -> None:
         """Analyze starting position with depth=10."""
         config.validate()
@@ -65,7 +66,9 @@ class TestEngineIntegration:
         assert len(result.info.pv) > 0
 
     @pytest.mark.asyncio
-    async def test_mate_in_one(self, config: EngineConfig) -> None:
+    async def test_FR_04_mate_in_one_uses_white_score_perspective(
+        self, config: EngineConfig
+    ) -> None:
         """Test position with mate in 1 (fool's mate pattern, black to move)."""
         # rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2
         # Black to move; only mate is Qh4# (d8h4)
@@ -75,8 +78,8 @@ class TestEngineIntegration:
         config.validate()
         result = await analyze_position(board, config=config, depth=10)
 
-        # Side to move (black) delivers mate in 1 → positive mate score
-        assert result.info.score_mate == 1
+        # Black mates, so the stored White-perspective mate score is negative.
+        assert result.info.score_mate == -1
         assert result.bestmove.move == "d8h4"
 
     @pytest.mark.asyncio
@@ -101,12 +104,12 @@ class TestEngineIntegration:
         config.validate()
         result = await analyze_position(board, config=config, depth=12)
 
-        # Should detect mate
-        assert result.info.score_mate is not None
+        # Black mates, so White's score is negative.
+        assert result.info.score_mate is not None and result.info.score_mate < 0
         assert result.bestmove.move == "d8h4"  # Qh4#
 
 
-@engine_test
+@pytest.mark.engine
 class TestEngineProcess:
     """Test StockfishProcess lifecycle."""
 

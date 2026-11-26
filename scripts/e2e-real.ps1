@@ -9,6 +9,7 @@
 # Ports are configurable via environment variables:
 #   FRONTEND_PORT (default 3000) - frontend dev server port
 #   API_PORT (default 8000)      - API server port
+#   E2E_SPEC (optional)          - one Playwright spec file path
 # If a port is already in use, the script exits with a clear error.
 
 $ErrorActionPreference = "Stop"
@@ -73,10 +74,12 @@ if ($portBusy) {
 # compose commands in the same shell.
 $prevDebug = $env:DEBUG
 $prevSecret = $env:SECRET_KEY
+$prevCorsOrigins = $env:CORS_ORIGINS
 $env:DEBUG = "false"
 $env:SECRET_KEY = "$([guid]::NewGuid().ToString('N'))$([guid]::NewGuid().ToString('N'))"
 $env:FRONTEND_PORT = $frontendPort
 $env:API_PORT = $apiPort
+$env:CORS_ORIGINS = @("http://localhost:$frontendPort", "http://127.0.0.1:$frontendPort") | ConvertTo-Json -Compress
 Copy-Item (Join-Path $repo ".env.real") (Join-Path $repo "frontend\.env.local") -Force
 
 Push-Location $repo
@@ -114,7 +117,9 @@ try {
         # --workers=2: Playwright's default (cores/2) contends with the Next
         # dev server's on-demand compiles on this machine, pushing first-load
         # assertions past their timeouts. Assertions themselves are unchanged.
-        npm run e2e -- --workers=2
+        $playwrightArgs = @("--workers=2")
+        if ($env:E2E_SPEC) { $playwrightArgs += $env:E2E_SPEC }
+        npm run e2e -- @playwrightArgs
         $code = $LASTEXITCODE
     } finally {
         Pop-Location
@@ -125,6 +130,7 @@ try {
     Remove-Item (Join-Path $repo "frontend\.env.local") -ErrorAction SilentlyContinue
     if ($null -eq $prevDebug) { Remove-Item Env:DEBUG -ErrorAction SilentlyContinue } else { $env:DEBUG = $prevDebug }
     if ($null -eq $prevSecret) { Remove-Item Env:SECRET_KEY -ErrorAction SilentlyContinue } else { $env:SECRET_KEY = $prevSecret }
+    if ($null -eq $prevCorsOrigins) { Remove-Item Env:CORS_ORIGINS -ErrorAction SilentlyContinue } else { $env:CORS_ORIGINS = $prevCorsOrigins }
 }
 
 if ($code -ne 0) { exit $code }

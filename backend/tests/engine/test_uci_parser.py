@@ -1,8 +1,9 @@
 """UCI parser tests using recorded engine transcripts (no engine needed)."""
 
-import pytest
 
-from app.engine.uci import StockfishProcess, EngineInfo, BestMove
+import chess
+
+from app.engine.uci import EngineInfo, StockfishProcess, _white_perspective
 
 
 class TestEngineInfoParsing:
@@ -89,3 +90,11 @@ class TestBestMoveParsing:
         assert bm.move == ""
         bm = proc._parse_bestmove("not a bestmove line")
         assert bm.move == ""
+
+
+def test_FR_04_engine_scores_are_stored_from_white_perspective() -> None:
+    cp_info = _white_perspective(EngineInfo(score_cp=45), chess.BLACK)
+    mate_info = _white_perspective(EngineInfo(score_mate=3), chess.BLACK)
+
+    assert cp_info.score_cp == -45
+    assert mate_info.score_mate == -3

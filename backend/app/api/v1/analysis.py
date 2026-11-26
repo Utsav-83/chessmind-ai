@@ -11,6 +11,7 @@ from app.api.v1.deps import get_current_user, get_db
 from app.models.analysis_job import JobStatus, JobType
 from app.models.game import Game
 from app.models.position_analysis import PositionAnalysis
+from app.schemas.job import JobResponse
 from app.services.analysis import create_analysis_service
 from app.services.job_queue import JobQueue
 
@@ -21,25 +22,6 @@ class StartAnalysisRequest(BaseModel):
     depth: int | None = Field(default=None, ge=1, le=30)
     multipv: int | None = Field(default=None, ge=1, le=3)
     plies: list[int] | None = Field(default=None)
-
-
-class JobResponse(BaseModel):
-    id: uuid.UUID
-    game_id: uuid.UUID
-    user_id: uuid.UUID
-    status: str
-    progress: float
-    job_type: str
-    settings_json: dict
-    engine_name: str | None = None
-    engine_version: str | None = None
-    depth: int | None = None
-    time_limit_ms: int | None = None
-    multipv: int | None = None
-    error: str | None = None
-    created_at: str
-    started_at: str | None = None
-    finished_at: str | None = None
 
 
 class PositionResponse(BaseModel):
