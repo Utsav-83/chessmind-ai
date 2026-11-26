@@ -8,7 +8,7 @@ from typing import Literal
 import httpx
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit_log
@@ -279,6 +279,7 @@ class IntegrationService:
             raise ValueError("Integration account no longer exists")
         account_id = job.integration_account_id
         sync_job_id = job.id
+        user_id = job.user_id
 
         settings = job.settings_json
         filters = settings.get("filters") or {}
@@ -310,6 +311,7 @@ class IntegrationService:
                 examined += 1
                 if examined > max_games:
                     break
+                imported_this_game = False
 
                 existing = await self.db.execute(
                     select(IntegrationGame.id).where(
@@ -322,46 +324,58 @@ class IntegrationService:
                 elif not game.pgn:
                     skipped_invalid += 1
                 else:
+                    duplicate_conflict = False
                     try:
-                        game_obj, _ = await GameService(self.db).upload_game(
-                            user_id=str(job.user_id),
-                            file_data=game.pgn.encode("utf-8"),
-                            user_color="unknown",
-                        )
-                        game_obj.source_name = f"{account.platform}:{account.username}"
-                        game_obj.source_url = game.url
-                        game_obj.user_color = UserColor.UNKNOWN
+                        async with self.db.begin_nested() as savepoint:
+                            game_obj, _ = await GameService(self.db).upload_game(
+                                user_id=str(user_id),
+                                file_data=game.pgn.encode("utf-8"),
+                                user_color="unknown",
+                                commit=False,
+                            )
+                            game_obj.source_name = f"{account.platform}:{account.username}"
+                            game_obj.source_url = game.url
+                            game_obj.user_color = UserColor.UNKNOWN
+
+                            insert_stmt = pg_insert(IntegrationGame).values(
+                                account_id=account_id,
+                                game_id=game_obj.id,
+                                platform_game_id=game.platform_game_id,
+                                url=game.url,
+                                time_control=game.time_control,
+                                time_class=IGTimeClass(game.time_class),
+                                rated=game.rated,
+                                result=IGResult(game.result),
+                                colour=IGColour(game.colour),
+                                opponent_name=game.opponent_name,
+                                opponent_rating=game.opponent_rating,
+                                played_at=game.played_at,
+                                opening=game.opening,
+                                eco=game.eco,
+                                termination=game.termination,
+                            )
+                            inserted = await self.db.execute(
+                                insert_stmt.on_conflict_do_nothing(
+                                    index_elements=["account_id", "platform_game_id"]
+                                )
+                            )
+                            if getattr(inserted, "rowcount", 0) == 0:
+                                await savepoint.rollback()
+                                duplicate_conflict = True
+                            else:
+                                imported_this_game = True
+                    except SQLAlchemyError:
+                        raise
                     except Exception:
                         skipped_invalid += 1
                     else:
-                        insert_stmt = pg_insert(IntegrationGame).values(
-                            account_id=account.id,
-                            game_id=game_obj.id,
-                            platform_game_id=game.platform_game_id,
-                            url=game.url,
-                            time_control=game.time_control,
-                            time_class=IGTimeClass(game.time_class),
-                            rated=game.rated,
-                            result=IGResult(game.result),
-                            colour=IGColour(game.colour),
-                            opponent_name=game.opponent_name,
-                            opponent_rating=game.opponent_rating,
-                            played_at=game.played_at,
-                            opening=game.opening,
-                            eco=game.eco,
-                            termination=game.termination,
-                        )
-                        inserted = await self.db.execute(
-                            insert_stmt.on_conflict_do_nothing(
-                                index_elements=["account_id", "platform_game_id"]
-                            )
-                        )
-                        if getattr(inserted, "rowcount", 0) == 0:
+                        if duplicate_conflict:
                             duplicates += 1
-                        else:
-                            imported += 1
 
                 await queue.update_progress(sync_job_id, min(examined / max_games, 0.99))
+                if imported_this_game:
+                    await self.db.commit()
+                    imported += 1
 
             account.sync_status = SyncStatus.COMPLETED
             account.sync_error_code = None
@@ -369,7 +383,7 @@ class IntegrationService:
             account.last_synced_at = datetime.now(UTC)
             await audit_log(
                 self.db,
-                user_id=job.user_id,
+                user_id=user_id,
                 event_type="account_synced",
                 entity_type="integration_account",
                 entity_id=account_id,
@@ -387,6 +401,7 @@ class IntegrationService:
             account = await self.db.get(IntegrationAccount, account_id)
             if account is not None:
                 account.sync_status = SyncStatus.FAILED
+                account.imported_count += imported
                 if isinstance(error, UserNotFound):
                     account.sync_error_code = SyncErrorCode.USER_NOT_FOUND
                 elif isinstance(error, RateLimited):

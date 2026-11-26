@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import false, func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,7 +24,9 @@ from app.integrations.service import IntegrationService
 from app.main import app
 from app.models.analysis_job import AnalysisJob, JobStatus, JobType
 from app.models.integration_account import IntegrationAccount, SyncStatus
+from app.models.integration_game import Colour, IntegrationGame, Result, TimeClass
 from app.models.user import User
+from app.services.game import GameService
 
 
 class FakePlatformClient:
@@ -95,6 +97,25 @@ async def _connect(client: AsyncClient, username: str = "alice") -> dict:
     )
     assert response.status_code == 201, response.text
     return cast(dict[str, Any], response.json())
+
+
+def _platform_game(platform_game_id: str) -> PlatformGame:
+    return PlatformGame(
+        platform_game_id=platform_game_id,
+        url=f"https://example.test/{platform_game_id}",
+        time_control="600",
+        time_class="blitz",
+        rated=True,
+        result="win",
+        colour="white",
+        opponent_name="opponent",
+        opponent_rating=1500,
+        played_at=datetime(2025, 1, 1, tzinfo=UTC),
+        opening=None,
+        eco=None,
+        termination=None,
+        pgn='[Event "Test"]\n[Result "*"]\n\n1. e4 e5 *',
+    )
 
 
 class TestIntegrationAccountRoutes:
@@ -479,6 +500,185 @@ class TestIntegrationSyncRoute:
         assert len(imported) == 1
         assert imported[0].time_class.value == "blitz"
         assert imported[0].rated is True
+
+    @pytest.mark.asyncio
+    async def test_mapping_conflict_rolls_back_new_game_and_counts_duplicate(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        fake_platform_client: FakePlatformClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from app.models.audit_event import AuditEvent
+        from app.models.game import Game
+
+        account_json = await _connect(integration_api)
+        account_id = UUID(account_json["id"])
+        account = await db_session.get(IntegrationAccount, account_id)
+        assert account is not None
+        existing_game, _ = await GameService(db_session).upload_game(
+            user_id=str(account.user_id),
+            file_data=_platform_game("mapping-conflict").pgn.encode(),
+        )
+        existing_game.source_name = f"{account.platform}:{account.username}"
+        db_session.add(
+            IntegrationGame(
+                account_id=account_id,
+                game_id=existing_game.id,
+                platform_game_id="mapping-conflict",
+                url="https://example.test/mapping-conflict",
+                time_control="600",
+                time_class=TimeClass.BLITZ,
+                rated=True,
+                result=Result.WIN,
+                colour=Colour.WHITE,
+                opponent_name="opponent",
+                opponent_rating=1500,
+                played_at=datetime(2025, 1, 1, tzinfo=UTC),
+            )
+        )
+        await db_session.commit()
+        before_count = await db_session.scalar(
+            select(func.count(Game.id)).where(Game.user_id == account.user_id)
+        )
+        fake_platform_client.games = [_platform_game("mapping-conflict")]
+
+        queued = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+        )
+        assert queued.status_code == 202
+
+        original_select = integration_service_module.select
+
+        def miss_existing_mapping(*entities: Any, **kwargs: Any) -> Any:
+            statement = original_select(*entities, **kwargs)
+            if len(entities) == 1 and entities[0] is IntegrationGame.id:
+                return statement.where(false())
+            return statement
+
+        monkeypatch.setattr(integration_service_module, "select", miss_existing_mapping)
+        service = IntegrationService(
+            db_session,
+            client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
+        )
+        await service.run_sync_job(UUID(queued.json()["id"]))
+
+        after_count = await db_session.scalar(
+            select(func.count(Game.id)).where(Game.user_id == account.user_id)
+        )
+        assert after_count == before_count
+        event = (
+            await db_session.execute(
+                select(AuditEvent).where(
+                    AuditEvent.entity_id == account_id,
+                    AuditEvent.event_type == "account_synced",
+                )
+            )
+        ).scalar_one()
+        assert event.metadata_json["duplicates"] == 1
+
+    @pytest.mark.asyncio
+    async def test_midrun_database_failure_preserves_committed_import_and_count(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        fake_platform_client: FakePlatformClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from app.models.game import Game
+
+        fake_platform_client.games = [
+            _platform_game("first-import"),
+            _platform_game("second-import"),
+        ]
+        account_json = await _connect(integration_api)
+        account_id = UUID(account_json["id"])
+        queued = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+        )
+        assert queued.status_code == 202
+
+        original_insert = integration_service_module.pg_insert
+        insert_count = 0
+
+        def fail_second_mapping(model: Any) -> Any:
+            nonlocal insert_count
+            insert_count += 1
+            if insert_count == 2:
+                raise DBAPIError(
+                    "insert integration mapping", {}, RuntimeError("simulated DB failure")
+                )
+            return original_insert(model)
+
+        monkeypatch.setattr(integration_service_module, "pg_insert", fail_second_mapping)
+        service = IntegrationService(
+            db_session,
+            client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
+        )
+        with pytest.raises(DBAPIError):
+            await service.run_sync_job(UUID(queued.json()["id"]))
+
+        job = await db_session.get(AnalysisJob, UUID(queued.json()["id"]))
+        account = await db_session.get(IntegrationAccount, account_id)
+        assert job is not None and job.status == JobStatus.FAILED
+        assert account is not None and account.sync_status == SyncStatus.FAILED
+        assert account.sync_error_code is not None
+        assert account.sync_error_code.value == "internal"
+        assert account.imported_count == 1
+        mappings = (
+            await db_session.execute(
+                select(IntegrationGame).where(IntegrationGame.account_id == account_id)
+            )
+        ).scalars().all()
+        assert [mapping.platform_game_id for mapping in mappings] == ["first-import"]
+        imported_game = await db_session.get(Game, mappings[0].game_id)
+        assert imported_game is not None
+
+        next_sync = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+        )
+        assert next_sync.status_code == 202, next_sync.text
+        assert (await db_session.execute(text("SELECT 1"))).scalar_one() == 1
+
+    @pytest.mark.asyncio
+    async def test_unlink_with_delete_games_removes_imported_games(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        fake_platform_client: FakePlatformClient,
+    ) -> None:
+        from app.models.game import Game
+
+        fake_platform_client.games = [_platform_game("unlink-cleanup")]
+        account_json = await _connect(integration_api)
+        account_id = UUID(account_json["id"])
+        queued = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+        )
+        assert queued.status_code == 202
+        await IntegrationService(
+            db_session,
+            client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
+        ).run_sync_job(UUID(queued.json()["id"]))
+
+        deleted = await integration_api.delete(
+            f"/api/v1/integrations/accounts/{account_id}", params={"delete_games": True}
+        )
+        assert deleted.status_code == 204
+        assert await db_session.get(IntegrationAccount, account_id) is None
+        assert not (
+            await db_session.execute(
+                select(IntegrationGame).where(IntegrationGame.account_id == account_id)
+            )
+        ).scalars().all()
+        assert not (
+            await db_session.execute(
+                select(Game).where(Game.source_name == "chess_com:alice")
+            )
+        ).scalars().all()
 
     @pytest.mark.asyncio
     async def test_worker_records_rate_limit_and_fails_job(

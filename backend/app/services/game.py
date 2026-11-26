@@ -29,6 +29,8 @@ class GameService:
         user_id: str,
         file_data: bytes,
         user_color: str | None = None,
+        *,
+        commit: bool = True,
     ) -> tuple[Game, list[MoveResponse]]:
         """Upload and validate a PGN game file."""
         # Validate size
@@ -106,8 +108,9 @@ class GameService:
             },
         )
 
-        await self.db.commit()
-        await self.db.refresh(game)
+        if commit:
+            await self.db.commit()
+            await self.db.refresh(game)
 
         # Convert to response moves
         response_moves = [
