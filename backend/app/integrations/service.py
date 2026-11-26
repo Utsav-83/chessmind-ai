@@ -277,6 +277,8 @@ class IntegrationService:
         account = await self.db.get(IntegrationAccount, job.integration_account_id)
         if account is None:
             raise ValueError("Integration account no longer exists")
+        account_id = job.integration_account_id
+        sync_job_id = job.id
 
         settings = job.settings_json
         filters = settings.get("filters") or {}
@@ -359,7 +361,7 @@ class IntegrationService:
                         else:
                             imported += 1
 
-                await queue.update_progress(job.id, min(examined / max_games, 0.99))
+                await queue.update_progress(sync_job_id, min(examined / max_games, 0.99))
 
             account.sync_status = SyncStatus.COMPLETED
             account.sync_error_code = None
@@ -370,27 +372,30 @@ class IntegrationService:
                 user_id=job.user_id,
                 event_type="account_synced",
                 entity_type="integration_account",
-                entity_id=account.id,
+                entity_id=account_id,
                 metadata={
                     "games_imported": imported,
                     "duplicates": duplicates,
                     "skipped_invalid": skipped_invalid,
                 },
             )
-            await queue.complete_job(job.id)
+            await queue.complete_job(sync_job_id)
             await self.db.commit()
             return account
         except Exception as error:
-            account.sync_status = SyncStatus.FAILED
-            if isinstance(error, UserNotFound):
-                account.sync_error_code = SyncErrorCode.USER_NOT_FOUND
-            elif isinstance(error, RateLimited):
-                account.sync_error_code = SyncErrorCode.RATE_LIMITED
-            elif isinstance(error, PlatformUnavailable):
-                account.sync_error_code = SyncErrorCode.PLATFORM_UNAVAILABLE
-            else:
-                account.sync_error_code = SyncErrorCode.INTERNAL
-            await queue.fail_job(job.id, str(error), retryable=False)
+            await self.db.rollback()
+            account = await self.db.get(IntegrationAccount, account_id)
+            if account is not None:
+                account.sync_status = SyncStatus.FAILED
+                if isinstance(error, UserNotFound):
+                    account.sync_error_code = SyncErrorCode.USER_NOT_FOUND
+                elif isinstance(error, RateLimited):
+                    account.sync_error_code = SyncErrorCode.RATE_LIMITED
+                elif isinstance(error, PlatformUnavailable):
+                    account.sync_error_code = SyncErrorCode.PLATFORM_UNAVAILABLE
+                else:
+                    account.sync_error_code = SyncErrorCode.INTERNAL
+            await queue.fail_job(sync_job_id, str(error), retryable=False)
             await self.db.commit()
             raise
 

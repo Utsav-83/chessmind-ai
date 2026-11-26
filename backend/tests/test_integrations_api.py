@@ -6,8 +6,11 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import app.integrations.service as integration_service_module
 from app.api.v1.integrations import get_integration_service
 from app.integrations.client import (
     PlatformClient,
@@ -511,3 +514,66 @@ class TestIntegrationSyncRoute:
         assert account.sync_status == SyncStatus.FAILED
         assert account.sync_error_code is not None
         assert account.sync_error_code.value == "rate_limited"
+
+    @pytest.mark.asyncio
+    async def test_worker_rolls_back_database_error_before_recording_failure(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        fake_platform_client: FakePlatformClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        fake_platform_client.games = [
+            PlatformGame(
+                platform_game_id="invalid-enum-game",
+                url="https://example.test/invalid-enum-game",
+                time_control="600",
+                time_class="blitz",
+                rated=True,
+                result="win",
+                colour="white",
+                opponent_name="opponent",
+                opponent_rating=1500,
+                played_at=datetime(2025, 1, 1, tzinfo=UTC),
+                opening=None,
+                eco=None,
+                termination=None,
+                pgn='[Event "Test"]\n[Result "*"]\n\n1. e4 e5 *',
+            )
+        ]
+        account_json = await _connect(integration_api)
+        queued = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_json['id']}/sync", json={}
+        )
+        assert queued.status_code == 202
+        monkeypatch.setattr(
+            integration_service_module, "IGTimeClass", lambda _value: "variant"
+        )
+        service = IntegrationService(
+            db_session,
+            client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
+        )
+
+        with pytest.raises(DBAPIError):
+            await service.run_sync_job(UUID(queued.json()["id"]))
+
+        job = (await db_session.execute(
+            select(AnalysisJob).where(AnalysisJob.id == UUID(queued.json()["id"]))
+        )).scalar_one()
+        account = (await db_session.execute(
+            select(IntegrationAccount).where(
+                IntegrationAccount.id == UUID(account_json["id"])
+            )
+        )).scalar_one()
+        assert job.status == JobStatus.FAILED
+        assert account.sync_status == SyncStatus.FAILED
+        assert account.sync_error_code is not None
+        assert account.sync_error_code.value == "internal"
+
+        next_sync = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_json['id']}/sync", json={}
+        )
+        assert next_sync.status_code == 202, next_sync.text
+        result = await db_session.execute(text("SELECT 1"))
+        assert result.scalar_one() == 1
