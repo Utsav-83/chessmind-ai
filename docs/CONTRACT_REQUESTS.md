@@ -72,3 +72,12 @@
 ## 2026-11-26 — Ply-0 explanation request validation
 
 - **Request:** The explain endpoint accepts a position_analysis_id for ply 0 (no played move), which cannot yield a meaningful explanation; request: reject ply 0 with a validation error, or document the behavior.
+
+## 2026-11-26 — Nullable game reference for integration sync jobs
+
+- **Problem:** `syncIntegrationAccount` returns a `Job`, but an integration sync has no game; the shared `Job.game_id` was required and non-nullable.
+- **Change:** Keep `game_id` required but allow null, and add optional nullable `integration_account_id`, set only for `integration_sync`. The sync operation documents polling `GET /api/v1/analysis-jobs/{id}`, which serves all job types.
+- **Why safe:** The frontend does not read `Job.game_id`; its game page polls by `job.id` and reads job status/error.
+- **Follow-up:** Implement the nullable field in migration 0007 and backend schemas, regenerate `frontend/src/api/schema.ts`, and fix the integration sync mock to return `game_id: null` and the actual `integration_account_id`.
+- **Additional contract request:** The backend limits a user to five linked platform accounts, but the connect operation has no documented error code/status for reaching that limit. Specify the intended response code and error code.
+- **Requester:** Integration sync contract review.
