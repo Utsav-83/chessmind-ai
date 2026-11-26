@@ -155,7 +155,8 @@ class ContextPacket:
             "=== INSTRUCTIONS ===",
             "Generate a JSON response with two fields: engine_facts and coaching.",
             "engine_facts must contain only verifiable facts from the packet above.",
-            "coaching provides teaching interpretation. reason_played_move_is_weak must be null for 'best' or 'good' labels.",
+            "coaching provides teaching interpretation. "
+            "reason_played_move_is_weak must be null for 'best' or 'good' labels.",
             "concept must be one of: " + ", ".join(sorted(ALLOWED_THEMES)),
             "confidence: 'high', 'medium', or 'low'",
             "caveats: any limitations of this explanation",
@@ -215,7 +216,9 @@ class ExplanationValidator:
         for field in ["played_move", "best_move"]:
             move = engine_facts.get(field)
             if move and move not in allowed_moves:
-                errors.append(f"engine_facts.{field}: move '{move}' not in allowed set {allowed_moves}")
+                errors.append(
+                    f"engine_facts.{field}: move '{move}' not in allowed set {allowed_moves}"
+                )
 
         for move in engine_facts.get("pv", []):
             if move not in allowed_moves:
@@ -229,7 +232,9 @@ class ExplanationValidator:
         found_moves = move_pattern.findall(coaching_text)
         for move in found_moves:
             if move not in allowed_moves:
-                errors.append(f"coaching: mentions move '{move}' not in allowed set {allowed_moves}")
+                errors.append(
+                    f"coaching: mentions move '{move}' not in allowed set {allowed_moves}"
+                )
 
         return errors
 
@@ -240,9 +245,20 @@ class ExplanationValidator:
 
         # Check eval_before, eval_after, eval_loss
         for field, packet_val in [
-            ("eval_before", self._fmt_eval_str(self.packet.eval_before_cp, self.packet.eval_before_mate)),
-            ("eval_after", self._fmt_eval_str(self.packet.eval_after_cp, self.packet.eval_after_mate)),
-            ("eval_loss", f"{self.packet.eval_loss:.1f}" if self.packet.eval_loss is not None else None),
+            (
+                "eval_before",
+                self._fmt_eval_str(self.packet.eval_before_cp, self.packet.eval_before_mate),
+            ),
+            (
+                "eval_after",
+                self._fmt_eval_str(self.packet.eval_after_cp, self.packet.eval_after_mate),
+            ),
+            (
+                "eval_loss",
+                f"{self.packet.eval_loss:.1f}"
+                if self.packet.eval_loss is not None
+                else None,
+            ),
         ]:
             if packet_val is not None:
                 output_val = engine_facts.get(field)
@@ -272,7 +288,7 @@ class ExplanationValidator:
             'rook': 'R', 'queen': 'Q', 'king': 'K',
         }
 
-        for piece_name, piece_char in piece_map.items():
+        for piece_name, _piece_char in piece_map.items():
             if piece_name in coaching_text:
                 # Piece mentioned - verify it exists in FEN
                 found = False
@@ -282,7 +298,10 @@ class ExplanationValidator:
                         found = True
                         break
                 if not found:
-                    errors.append(f"coaching: mentions '{piece_name}' but no {piece_name} on board in FEN")
+                    errors.append(
+                        f"coaching: mentions '{piece_name}' but no {piece_name} "
+                        "on board in FEN"
+                    )
 
         return errors
 
@@ -434,8 +453,15 @@ class ExplanationService:
             },
             "coaching": {
                 "summary": f"The move {played} is {label}.",
-                "reason_played_move_is_weak": None if label in ("best", "good") else "Evaluation dropped significantly.",
-                "best_move_idea": f"Play {best} to {pv_str.split()[0] if pv_str != 'N/A' else 'improve'}.",
+                "reason_played_move_is_weak": (
+                    None
+                    if label in ("best", "good")
+                    else "Evaluation dropped significantly."
+                ),
+                "best_move_idea": (
+                    f"Play {best} to "
+                    f"{pv_str.split()[0] if pv_str != 'N/A' else 'improve'}."
+                ),
                 "concept": "general",
                 "pv_explanation": f"The principal variation is {pv_str}.",
                 "confidence": "low",
