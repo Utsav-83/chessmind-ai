@@ -49,7 +49,11 @@ async def coach_chat(
         )
 
     coach_service = await create_coach_service(db)
-    result = await coach_service.chat(game_id=request.game_id, user_id=current_user.id, message=request.message)
+    result = await coach_service.chat(
+        game_id=request.game_id,
+        user_id=current_user.id,
+        message=request.message,
+    )
 
     return CoachChatResponse(
         answer=result["answer"],
