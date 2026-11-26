@@ -15,6 +15,7 @@ from app.api.v1.explanations import retry_router as explanations_retry_router
 from app.api.v1.explanations import router as explanations_router
 from app.api.v1.games import router as games_router
 from app.api.v1.health import router as health_router
+from app.api.v1.integrations import router as integrations_router
 from app.api.v1.puzzles import games_router as puzzle_games_router
 from app.api.v1.puzzles import router as puzzles_router
 from app.api.v1.users import router as users_router
@@ -102,6 +103,7 @@ app.include_router(health_router, prefix=settings.API_PREFIX)
 app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(users_router, prefix=settings.API_PREFIX)
 app.include_router(games_router, prefix=settings.API_PREFIX)
+app.include_router(integrations_router, prefix=settings.API_PREFIX)
 app.include_router(analysis_router, prefix=settings.API_PREFIX)
 app.include_router(analysis_jobs_router, prefix=settings.API_PREFIX)
 app.include_router(explanations_router, prefix=settings.API_PREFIX)

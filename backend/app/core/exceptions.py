@@ -27,10 +27,12 @@ class ChessMindException(Exception):
         code: str,
         message: str,
         status_code: int = status.HTTP_422_UNPROCESSABLE_ENTITY,
+        headers: dict[str, str] | None = None,
     ):
         self.code = code
         self.message = message
         self.status_code = status_code
+        self.headers = headers
         super().__init__(message)
 
 
@@ -53,6 +55,7 @@ async def chessmind_exception_handler(request: Request, exc: ChessMindException)
                 request_id=request_id,
             )
         ).model_dump(),
+        headers=exc.headers,
     )
 
 
@@ -116,6 +119,11 @@ class ErrorCodes:
     VALIDATION_ERROR = "VALIDATION_ERROR"
     INTERNAL_ERROR = "INTERNAL_ERROR"
     MOCK_ENGINE_CRASH = "MOCK_ENGINE_CRASH"
+    ALREADY_LINKED = "ALREADY_LINKED"
+    USER_NOT_FOUND = "USER_NOT_FOUND"
+    INVALID_USERNAME = "INVALID_USERNAME"
+    RATE_LIMITED = "RATE_LIMITED"
+    PLATFORM_UNAVAILABLE = "PLATFORM_UNAVAILABLE"
 
 
 _STATUS_ERROR_CODES: dict[int, str] = {
@@ -160,6 +168,17 @@ async def request_validation_handler(request: Request, exc: RequestValidationErr
     message = ""
     for err in errors:
         loc = err.get("loc", ())
+        if (
+            request.url.path.endswith("/integrations/accounts")
+            and request.method == "POST"
+            and "username" in loc
+        ):
+            code = ErrorCodes.INVALID_USERNAME
+            message = (
+                "Username must be 2-30 characters using only letters, numbers, underscores, "
+                "or hyphens."
+            )
+            break
         if loc and loc[-1] == "password":
             code = ErrorCodes.INVALID_CREDENTIALS
             message = "Password must contain at least 8 characters."

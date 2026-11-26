@@ -45,6 +45,12 @@ class GameListResponse(BaseModel):
     created_at: datetime
 
 
+class PageMeta(BaseModel):
+    page: int
+    page_size: int
+    total: int
+
+
 class GamePageResponse(BaseModel):
     items: list[GameListResponse]
-    pagination: dict
+    pagination: PageMeta

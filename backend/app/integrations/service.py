@@ -1,6 +1,7 @@
 """Integration service: manages platform connections and game imports."""
 
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -48,12 +49,19 @@ class AlreadyLinkedError(ValueError):
 class IntegrationService:
     """Service for managing platform integrations and game imports."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(
+        self,
+        db: AsyncSession,
+        client_factory: Callable[[str], PlatformClient] | None = None,
+    ):
         self.db = db
         self.settings = get_settings()
+        self.client_factory = client_factory
 
     def _get_client(self, platform: str) -> PlatformClient:
         """Get platform client instance."""
+        if self.client_factory is not None:
+            return self.client_factory(platform)
         if platform == "chess_com":
             return ChessComClient(
                 http_client=httpx.AsyncClient(),
@@ -86,15 +94,8 @@ class IntegrationService:
         if existing.scalar_one_or_none():
             raise AlreadyLinkedError("Account already linked")
 
-        try:
-            profile = await client.get_profile(username)
-            ratings = await client.get_ratings(username)
-        except UserNotFound:
-            raise ValueError("User not found on platform") from None
-        except RateLimited:
-            raise ValueError("Platform rate limited, try again later") from None
-        except PlatformUnavailable:
-            raise ValueError("Platform temporarily unavailable") from None
+        profile = await client.get_profile(username)
+        ratings = await client.get_ratings(username)
 
         count_result = await self.db.execute(
             select(func.count())

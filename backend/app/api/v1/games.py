@@ -14,7 +14,7 @@ from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.schemas.game import GameListResponse, GamePageResponse, GameUploadResponse
+from app.schemas.game import GameListResponse, GamePageResponse, GameUploadResponse, PageMeta
 from app.services.game import GameService
 
 router = APIRouter(prefix="/games", tags=["games"])
@@ -135,7 +135,7 @@ async def list_games(
 
     return GamePageResponse(
         items=items,
-        pagination={"page": page, "page_size": page_size, "total": total},
+        pagination=PageMeta(page=page, page_size=page_size, total=total),
     )
 
 
