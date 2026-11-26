@@ -211,16 +211,20 @@ class OpenAIProvider(LLMProvider):
             )
             response.raise_for_status()
             data = response.json()
-        except httpx.TimeoutException:
-            raise LLMTimeoutError(f"OpenAI request timed out after {timeout_seconds}s")
+        except httpx.TimeoutException as e:
+            raise LLMTimeoutError(
+                f"OpenAI request timed out after {timeout_seconds}s"
+            ) from e
         except httpx.HTTPStatusError as e:
-            raise LLMProviderError(f"OpenAI error: {e.response.status_code} - {e.response.text}")
+            raise LLMProviderError(
+                f"OpenAI error: {e.response.status_code} - {e.response.text}"
+            ) from e
 
         content_str = data["choices"][0]["message"]["content"]
         try:
             content = json.loads(content_str)
         except json.JSONDecodeError as e:
-            raise LLMProviderError(f"Failed to parse LLM JSON: {e}")
+            raise LLMProviderError(f"Failed to parse LLM JSON: {e}") from e
 
         return LLMResponse(
             content=content,
