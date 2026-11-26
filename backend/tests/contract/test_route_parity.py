@@ -22,10 +22,7 @@ _HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 # or not started). Remove a prefix only when that domain's routes are mounted.
 PENDING_BACKEND_PREFIXES: tuple[str, ...] = (
     "/api/v1/learning/",
-    "/api/v1/puzzles/",
     "/api/v1/historical-games/",
-    "/api/v1/integrations/",
-    "/api/v1/games/{}/puzzles/generate",
 )
 
 
@@ -72,6 +69,7 @@ def test_route_parity_bidirectional() -> None:
 
     # Only API routes are part of the contract surface.
     backend_api = {k: v for k, v in backend_ops.items() if k[1].startswith("/api/v1/")}
+    pending_mounted = {key for key in backend_api if _is_pending(key[1])}
 
     backend_only = set(backend_api) - set(contract_ops)
     contract_only = {
@@ -85,6 +83,11 @@ def test_route_parity_bidirectional() -> None:
     }
 
     problems: list[str] = []
+    if pending_mounted:
+        problems.append(
+            "MOUNTED_ROUTE_CLASSIFIED_PENDING:\n"
+            + _format(pending_mounted, backend_api)
+        )
     if backend_only:
         problems.append(
             "BACKEND_ONLY (served but not in docs/openapi.yaml):\n"

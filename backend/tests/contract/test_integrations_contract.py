@@ -1,14 +1,19 @@
-"""Contract tests for the six approved integrations operations.
-
-Routes are not mounted yet (PENDING_BACKEND_PREFIXES in test_route_parity).
-These tests pin the contract shape in docs/openapi.yaml so Step D mounting
-cannot drift paths, methods, or schemas without failing here.
-"""
+"""Contract and mounted-route behavior tests for integrations operations."""
 
 from __future__ import annotations
 
 import pytest
+import pytest_asyncio
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.integrations import get_integration_service
+from app.core.exceptions import ErrorCodes
+from app.integrations.client import PlatformProfile, PlatformRatings, RateLimited
+from app.integrations.service import IntegrationService
+from app.main import app
+from app.models.integration_account import IntegrationAccount, SyncStatus
+from app.models.user import User
 from tests.contract.test_contract_coverage import _load_openapi_spec
 
 APPROVED_OPS = (
@@ -89,3 +94,119 @@ def test_delete_returns_204(spec: dict) -> None:
     _, _, op = _op(spec, "deleteIntegrationAccount")
     responses = op.get("responses") or {}
     assert "204" in responses or "200" in responses, "delete must declare 204/200"
+
+
+class ContractPlatformClient:
+    def __init__(self) -> None:
+        self.error: Exception | None = None
+
+    async def get_profile(self, username: str) -> PlatformProfile:
+        if self.error:
+            raise self.error
+        return PlatformProfile(
+            platform="chess_com",
+            platform_user_id=f"contract-{username}",
+            username=username,
+            display_name=username,
+            country=None,
+            avatar_url=None,
+            title=None,
+            join_date=None,
+            last_online=None,
+            counts={},
+        )
+
+    async def get_ratings(self, username: str) -> PlatformRatings:
+        return PlatformRatings(ratings={})
+
+
+@pytest_asyncio.fixture
+async def integrations_client(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    contract_platform_client: ContractPlatformClient,
+) -> AsyncClient:
+    app.dependency_overrides[get_integration_service] = lambda: IntegrationService(
+        db_session,
+        client_factory=lambda _platform: contract_platform_client,  # type: ignore[arg-type]
+    )
+    yield client
+    app.dependency_overrides.pop(get_integration_service, None)
+
+
+@pytest.fixture
+def contract_platform_client() -> ContractPlatformClient:
+    return ContractPlatformClient()
+
+
+@pytest.mark.asyncio
+async def test_mounted_integrations_status_envelope_retry_after_and_ownership(
+    integrations_client: AsyncClient,
+    auth_token: str,
+    db_session: AsyncSession,
+    contract_platform_client: ContractPlatformClient,
+) -> None:
+    integrations_client.cookies.set("chessmind_session", auth_token)
+    connected = await integrations_client.post(
+        "/api/v1/integrations/accounts",
+        json={"platform": "chess_com", "username": "contractuser"},
+    )
+    assert connected.status_code == 201
+    account = connected.json()
+    assert account["platform"] == "chess_com"
+    assert account["username"] == "contractuser"
+
+    integrations_client.cookies.clear()
+    unauthenticated = await integrations_client.get("/api/v1/integrations/accounts")
+    assert unauthenticated.status_code == 401
+    assert unauthenticated.json()["error"]["code"] == ErrorCodes.UNAUTHENTICATED.value
+    integrations_client.cookies.set("chessmind_session", auth_token)
+
+    other_user = User(
+        email="contract-other@example.com",
+        password_hash="unused-test-hash",
+        display_name="Other Contract User",
+    )
+    db_session.add(other_user)
+    await db_session.flush()
+    other_account = IntegrationAccount(
+        user_id=other_user.id,
+        platform="chess_com",
+        username="anotheruser",
+        platform_user_id="contract-other-platform-id",
+        profile={"display_name": "Another User", "counts": {}},
+        ratings={},
+        sync_status=SyncStatus.IDLE,
+        imported_count=0,
+        ownership_verified=False,
+    )
+    db_session.add(other_account)
+    await db_session.flush()
+    cross_user = await integrations_client.get(
+        f"/api/v1/integrations/accounts/{other_account.id}"
+    )
+    assert cross_user.status_code == 404
+    assert cross_user.json()["error"]["code"] == ErrorCodes.NOT_FOUND.value
+
+    contract_platform_client.error = RateLimited(37)
+    limited = await integrations_client.post(
+        "/api/v1/integrations/accounts",
+        json={"platform": "chess_com", "username": "ratelimiteduser"},
+    )
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "37"
+    assert limited.json()["error"]["code"] == ErrorCodes.RATE_LIMITED.value
+
+
+@pytest.mark.asyncio
+async def test_integration_error_envelope_uses_contract_shape(
+    integrations_client: AsyncClient,
+    auth_token: str,
+) -> None:
+    integrations_client.cookies.set("chessmind_session", auth_token)
+    missing = await integrations_client.get(
+        "/api/v1/integrations/accounts/00000000-0000-0000-0000-000000000000"
+    )
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == ErrorCodes.NOT_FOUND.value
+    assert missing.json()["error"]["message"]
