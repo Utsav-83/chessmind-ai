@@ -39,14 +39,32 @@
 - **Applied:** (1) `Puzzle.solution_json` removed from the schema; (2) `Attempt.solution_json` shaped as `{solver_moves: string[], engine_replies: Record<string, string>}` (both required); (3) `Explanation.explanation_json` documented as `{engine_facts: {played_move, best_move, pv, eval_before, eval_after, eval_loss, label, ply}, coaching: {summary, error?, retryable?, retry?, reason_played_move_is_weak?, best_move_idea?, concept?, pv_explanation?, confidence?, caveats?, is_template?}}`; (4) `CoachReply.insufficient_evidence: boolean` added and made required; (5) `CoachReply.references` defined as ply-number strings (`pattern: '^[0-9]+$'` with a description).
 - **Ripple changes (same approval):** `schema.ts` regenerated; mock fixtures conform (Puzzle fixture drops `solution_json`, Explanation fixtures use the documented nested structure, CoachReply fixture gains `insufficient_evidence: false` and a ply-string reference); `coachReply()` now emits `insufficient_evidence`; `CoachPanel` reads the flag with the legacy `Insufficient evidence:` prefix as fallback; `puzzles.test.ts` P4.4 assertions rewritten from `toBeUndefined()` to key-absence (`"solution_json" in â€¦ === false`) because the property no longer exists on the `Puzzle` type â€” same guarantee, one line justified here.
 
-## 2026-11-18 — Prompt 7: explicit auth error responses and typed exportMe (human approval)
+## 2026-11-18 ï¿½ Prompt 7: explicit auth error responses and typed exportMe (human approval)
 
 - **Approval:** Human approved "Approve both" (explicit error statuses + exportMe schema) on 2026-11-18, with conditions: use the error codes/messages the mock auth handlers already return (adding missing statuses to the mock), every 4xx must use the `{error:{code,message,request_id}}` envelope (422 handler + contract test), document Retry-After on 429 only if the backend sends it, give exportMe real typed fields plus a no-passwords test, log here, and change nothing else.
 - **Applied:**
-  1. `register`: explicit `409` (code `INVALID_EMAIL`, message "Email already registered" — backend's existing code, also what the mock now returns) and `422` (code `INVALID_EMAIL` / `INVALID_CREDENTIALS` with the mock's messages "Enter a valid email address." / "Password must contain at least 8 characters.").
+  1. `register`: explicit `409` (code `INVALID_EMAIL`, message "Email already registered" ï¿½ backend's existing code, also what the mock now returns) and `422` (code `INVALID_EMAIL` / `INVALID_CREDENTIALS` with the mock's messages "Enter a valid email address." / "Password must contain at least 8 characters.").
   2. `login`: explicit `401` (code `INVALID_CREDENTIALS`, message "Invalid email or password"), `422` (same as register), `429` (code `INVALID_CREDENTIALS`, message "Too many login attempts. Please try again later."). The backend does not send a `Retry-After` header on 429, so none is documented (per the approval condition).
-  3. `logout`, `getMe`, `deleteMe`, `exportMe`, `deleteMeExport`, `getGame`: explicit `401` (code `UNAUTHENTICATED`; `getMe` documents the mock's message "Sign in is required."). `getGame` also gains explicit `404` (code `NOT_FOUND`, message "Game not found." — mock parity).
-  4. `exportMe` `200`: bare `{type: object, additionalProperties: true}` replaced by `UserExport` — required `user` (existing `User` schema) plus typed arrays `games` / `analyses` / `puzzle_attempts` listing exactly the fields `AuthService.export_user_data` returns, with `additionalProperties: false` on the object and its items so no extra (secret) field can appear.
+  3. `logout`, `getMe`, `deleteMe`, `exportMe`, `deleteMeExport`, `getGame`: explicit `401` (code `UNAUTHENTICATED`; `getMe` documents the mock's message "Sign in is required."). `getGame` also gains explicit `404` (code `NOT_FOUND`, message "Game not found." ï¿½ mock parity).
+  4. `exportMe` `200`: bare `{type: object, additionalProperties: true}` replaced by `UserExport` ï¿½ required `user` (existing `User` schema) plus typed arrays `games` / `analyses` / `puzzle_attempts` listing exactly the fields `AuthService.export_user_data` returns, with `additionalProperties: false` on the object and its items so no extra (secret) field can appear.
 - **Ripple changes (same approval):** backend `request_validation_handler` maps auth field validation errors to the mock's codes/messages; `deps.py` 401 message and `games.py` 404 message aligned to the mock's wording; mock register/login gained the missing 409/401/429 branches and the export handler returns all four keys; `schema.ts` regenerated; new `backend/tests/contract/test_auth_contract.py` validates every new status against the contract, including the 422 envelope and a no-secrets scan of the export.
 - **Not changed:** any other path, schema, or response; no `Retry-After` header added (backend sends none).
 - **Requester:** Prompt 7 contract-guard (verdict FAIL on missing explicit errors) + human approval.
+
+## 2026-11-25 â€” Prompt 12 puzzle generation and hint progression (human approved)
+
+- **Approval:** Human approved the required OpenAPI edits on 2026-11-25.
+- **Why:** Prompt 12 requires puzzle generation to return verification jobs, server-counted progressive hints, and a real backend response shape shared with the mock frontend. The existing generation operation returned a `Puzzle`, and the hint response did not expose the server-maintained hint count.
+- **Change:** Return a `PuzzleGeneration` envelope with `candidate_count` and queued `jobs`; include `hints_used` and `hint_level` in `Hint`; constrain served puzzles to verified status; make `mock` an optional boolean on real/mock shared schemas.
+- **Callers:** Backend puzzle API, frontend mock handler and game page; regenerate `frontend/src/api/schema.ts` from the contract.
+- **Requester:** Prompt 12 completion; human approval received in-session.
+## 2026-11-25 â€” Prompt 12 explicit puzzle error responses (included in human-approved contract work)
+
+- **Why:** Puzzle handlers must return the shared error envelope for authentication, missing/foreign resources, and illegal move submissions; relying on `default` left these required status codes undocumented.
+- **Change:** Document 401 on every private puzzle operation, 404 on missing or other-user resources, and 422 on invalid attempts.
+- **Requester:** Prompt 12 contract-guard follow-up; covered by the human approval for Prompt 12 OpenAPI edits.
+## 2026-11-25 â€” Nullable puzzle attempt response fields (included in human-approved contract work)
+
+- **Why:** Wrong and in-progress attempts serialize engine_reply and solution_json as null; non-null OpenAPI schemas rejected valid responses.
+- **Change:** Mark both fields nullable in Attempt and regenerate frontend API types.
+- **Requester:** Prompt 12 contract-guard review; covered by the human approval for Prompt 12 OpenAPI edits.

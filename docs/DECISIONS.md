@@ -12,3 +12,6 @@ D10 Themes (rule-based, python-chess): hanging_piece, fork, pin, back_rank_mate,
 D11 Player model: only the user's own side counts (games.user_color); games without it are excluded. Recency weight = 0.5^(age_days/30). confidence = n/(n+5). Recommend a theme only if n >= 3. No rating predictions.
 D12 Frontend stack: Next.js App Router, TypeScript, Tailwind, react-chessboard, chess.js (client-side convenience only), recharts, MSW, openapi-typescript, vitest, Playwright, @axe-core/playwright.
 D13 Mock data rules: fake evaluations must be deterministic and clearly mock; hand-written realistic results for the two fixture games; every mock obeys D4 to D11 so the real backend can replace it without UI changes.
+
+D14 Recently solved puzzles: exclude a correctly solved puzzle from a user's next-puzzle selection for 30 days; this gives a clear, simple meaning to 'recently solved' without hiding it permanently.
+D15 Forced-mate uniqueness: a forced mate by the top move is unique over a non-mating runner-up even when the 15-point win-probability gap is compressed; this honors the Prompt 12 mate fixture while still rejecting multiple mating first moves.

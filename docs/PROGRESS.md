@@ -64,3 +64,8 @@
   - Validator adversarial tests pass: rejects invalid moves, wrong numbers, wrong pieces, unsupported forced/mate claims.
   - Flip procedure: explanations, coach removed from NEXT_PUBLIC_MOCK_DOMAINS in .env.real; Prompt 3 specs pass in both modes.
   - Known gap: one end-to-end test with fake engine stores 0 positions (mock wiring, not core).
+- Prompt: 12 (backend implementation complete; real-mode flip pending)
+- What works: puzzle extraction/verification routes, progressive hints, attempts, worker jobs, privacy deletion, mocks, and contract are implemented.
+- Known gaps: real Puzzles Playwright has 5/7 failures because no verified public puzzle fixtures exist; the mock opening pin fixture violates D9. `.env.real` keeps puzzles mocked.
+- New decisions: D14 defines a 30-day recent-solve window; D15 accepts a forced mate over a non-mating runner-up despite compressed win-probability gap.
+- Date: 2026-11-26
