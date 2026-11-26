@@ -93,13 +93,14 @@ function buildExplanation(position: PositionAnalysis, gameId: string): StoredExp
 }
 
 function selectExplained(positions: PositionAnalysis[]): PositionAnalysis[] {
-  const criticals = positions.filter((item) => item.is_critical);
-  const worstOthers = positions
+  const explainable = positions.filter((item) => item.ply > 0 && item.played_move != null);
+  const criticals = explainable.filter((item) => item.is_critical);
+  const worstOthers = explainable
     .filter((item) => !item.is_critical)
     .sort((a, b) => (b.eval_loss ?? 0) - (a.eval_loss ?? 0))
     .slice(0, 8);
   const chosen = new Set([...criticals, ...worstOthers]);
-  return positions.filter((item) => chosen.has(item));
+  return explainable.filter((item) => chosen.has(item));
 }
 
 export function explanationsForGame(game: Game): Explanation[] {
