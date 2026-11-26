@@ -33,8 +33,13 @@ class AnalysisJob(Base, UUIDMixin, TimestampMixin):
         Index("ix_analysis_jobs_heartbeat_at", "heartbeat_at"),
     )
 
-    game_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("games.id", ondelete="CASCADE"), nullable=False
+    game_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("games.id", ondelete="CASCADE"), nullable=True
+    )
+    integration_account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("integration_accounts.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False

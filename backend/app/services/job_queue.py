@@ -30,24 +30,27 @@ class JobQueue:
 
     async def enqueue(
         self,
-        game_id: uuid.UUID,
+        game_id: uuid.UUID | None,
         user_id: uuid.UUID,
         job_type: JobType = JobType.ANALYSIS,
         settings: Optional[dict] = None,
+        integration_account_id: uuid.UUID | None = None,
     ) -> AnalysisJob:
         """Create a new queued job.
 
         Args:
-            game_id: The game to analyze.
+            game_id: The game to analyze, when this job is game-scoped.
             user_id: The user who owns the game.
             job_type: Type of job (analysis, explain, puzzle_verify).
             settings: Job-specific settings (depth, multipv, etc.).
+            integration_account_id: Linked account associated with the job, if any.
 
         Returns:
             The created AnalysisJob.
         """
         job = AnalysisJob(
             game_id=game_id,
+            integration_account_id=integration_account_id,
             user_id=user_id,
             job_type=job_type,
             settings_json=settings or {},

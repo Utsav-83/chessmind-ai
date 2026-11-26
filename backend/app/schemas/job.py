@@ -7,7 +7,8 @@ from pydantic import BaseModel
 
 class JobResponse(BaseModel):
     id: uuid.UUID
-    game_id: uuid.UUID
+    game_id: uuid.UUID | None
+    integration_account_id: uuid.UUID | None = None
     user_id: uuid.UUID
     status: str
     progress: float
