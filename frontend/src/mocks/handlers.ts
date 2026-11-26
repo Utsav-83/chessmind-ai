@@ -385,7 +385,7 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
     if (!mockSessionUser) return errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
     const body = await request.json() as { max_games?: number; since?: string; until?: string; filters?: { time_class?: string; rated?: boolean } };
     try {
-      const job = syncIntegrationAccountMock(syncMatch[1], body.max_games ?? 100, body.since, body.until);
+      const job = syncIntegrationAccountMock(syncMatch[1], body, mockSessionUser.id);
       return json(job, 202);
     } catch (error) {
       if (error instanceof MockIntegrationError) return errorJson(error.code, error.message, error.status, error.headers);

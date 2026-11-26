@@ -218,15 +218,23 @@ export function deleteIntegrationAccountMock(id: string, deleteGames: boolean): 
 
 export function syncIntegrationAccountMock(
   id: string,
-  maxGames: number,
-  since: string | undefined,
-  until: string | undefined
+  options: {
+    max_games?: number;
+    since?: string;
+    until?: string;
+    filters?: { time_class?: string; rated?: boolean };
+  },
+  userId: string,
 ): components["schemas"]["Job"] {
   const accounts = getAccounts();
   const idx = accounts.findIndex((acc) => acc.id === id);
   if (idx === -1) throw new MockIntegrationError("NOT_FOUND", "Account not found.", 404);
 
   const account = accounts[idx];
+  const maxGames = options.max_games ?? 100;
+  const since = options.since;
+  const until = options.until;
+  const filters = options.filters ?? {};
   if (account.sync_status === "syncing") {
     throw new MockIntegrationError("SYNC_IN_PROGRESS", "Sync already in progress.", 409);
   }
@@ -292,12 +300,19 @@ export function syncIntegrationAccountMock(
   // Return job
   return {
     id: crypto.randomUUID(),
-    game_id: crypto.randomUUID(),
-    user_id: crypto.randomUUID(),
+    game_id: null,
+    integration_account_id: id,
+    user_id: userId,
     status: "completed",
     progress: 1,
     job_type: "integration_sync",
-    settings_json: { maxGames: 100, filters: {} },
+    settings_json: {
+      account_id: id,
+      max_games: maxGames,
+      since: since ?? null,
+      until: until ?? null,
+      filters,
+    },
     engine_name: null,
     engine_version: null,
     depth: null,

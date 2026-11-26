@@ -206,7 +206,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get status of an analysis job */
+        /** Get status of any job type, including integration_sync */
         get: operations["getAnalysisJob"];
         put?: never;
         post?: never;
@@ -503,7 +503,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sync games from a connected platform account. If since is omitted, uses last_synced_at for incremental sync, or no lower bound on first sync. chess.com filtering is applied after fetching monthly archives. */
+        /** Sync games from a connected platform account. If since is omitted, uses last_synced_at for incremental sync, or no lower bound on first sync. chess.com filtering is applied after fetching monthly archives. Returns a Job (job_type integration_sync, game_id null, integration_account_id set). Poll progress with GET /api/v1/analysis-jobs/{id}. */
         post: operations["syncIntegrationAccount"];
         delete?: never;
         options?: never;
@@ -687,7 +687,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            game_id: string;
+            game_id: string | null;
+            /**
+             * Format: uuid
+             * @description Set only for job_type integration_sync.
+             */
+            integration_account_id?: string | null;
             /** Format: uuid */
             user_id?: string;
             /** @enum {string} */
