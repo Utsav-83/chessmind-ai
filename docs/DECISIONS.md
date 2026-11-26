@@ -15,3 +15,5 @@ D13 Mock data rules: fake evaluations must be deterministic and clearly mock; ha
 
 D14 Recently solved puzzles: exclude a correctly solved puzzle from a user's next-puzzle selection for 30 days; this gives a clear, simple meaning to 'recently solved' without hiding it permanently.
 D15 Forced-mate uniqueness: a forced mate by the top move is unique over a non-mating runner-up even when the 15-point win-probability gap is compressed; this honors the Prompt 12 mate fixture while still rejecting multiple mating first moves.
+
+D16 Full-game analysis stores the initial position as ply 0 (no played move), followed by one row per ply: a 7-ply game stores 8 rows (ply 0-7). Engine scores are stored from White's perspective (AGENTS.md); conversion to the mover's perspective happens only inside *_for_mover helpers. Explanation selection skips ply 0. Frontend mocks mirror the ply-0 row.

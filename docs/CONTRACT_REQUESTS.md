@@ -68,3 +68,7 @@
 - **Why:** Wrong and in-progress attempts serialize engine_reply and solution_json as null; non-null OpenAPI schemas rejected valid responses.
 - **Change:** Mark both fields nullable in Attempt and regenerate frontend API types.
 - **Requester:** Prompt 12 contract-guard review; covered by the human approval for Prompt 12 OpenAPI edits.
+
+## 2026-11-26 — Ply-0 explanation request validation
+
+- **Request:** The explain endpoint accepts a position_analysis_id for ply 0 (no played move), which cannot yield a meaningful explanation; request: reject ply 0 with a validation error, or document the behavior.
