@@ -11,6 +11,7 @@ from app.api.v1.deps import get_current_user, get_db
 from app.models.analysis_job import JobStatus, JobType
 from app.models.game import Game
 from app.models.position_analysis import PositionAnalysis
+from app.models.user import User
 from app.schemas.job import JobResponse
 from app.services.analysis import create_analysis_service
 from app.services.job_queue import JobQueue
@@ -52,7 +53,7 @@ class PositionResponse(BaseModel):
 async def start_analysis(
     game_id: uuid.UUID,
     request: StartAnalysisRequest,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> JobResponse:
     """Start engine analysis for a game.
@@ -61,8 +62,8 @@ async def start_analysis(
     """
     # Verify game exists and belongs to user
     stmt = select(Game).where(Game.id == game_id, Game.user_id == current_user.id)
-    result = await db.execute(stmt)
-    game = result.scalar_one_or_none()
+    game_result = await db.execute(stmt)
+    game = game_result.scalar_one_or_none()
     if game is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -112,7 +113,7 @@ class StartExplanationRequest(BaseModel):
 async def start_explanation(
     game_id: uuid.UUID,
     request: StartExplanationRequest,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> JobResponse:
     """Start explanation generation for a position.
@@ -121,8 +122,8 @@ async def start_explanation(
     """
     # Verify game exists and belongs to user
     stmt = select(Game).where(Game.id == game_id, Game.user_id == current_user.id)
-    result = await db.execute(stmt)
-    game = result.scalar_one_or_none()
+    game_result = await db.execute(stmt)
+    game = game_result.scalar_one_or_none()
     if game is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -130,12 +131,12 @@ async def start_explanation(
         )
 
     # Verify position analysis exists and belongs to game
-    stmt = select(PositionAnalysis).where(
+    position_stmt = select(PositionAnalysis).where(
         PositionAnalysis.id == request.position_analysis_id,
         PositionAnalysis.game_id == game_id,
     )
-    result = await db.execute(stmt)
-    pos = result.scalar_one_or_none()
+    position_result = await db.execute(position_stmt)
+    pos = position_result.scalar_one_or_none()
     if pos is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -185,14 +186,14 @@ async def start_explanation(
 )
 async def get_game_analysis(
     game_id: uuid.UUID,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[PositionResponse]:
     """Get analysis report for a game."""
     # Verify game exists and belongs to user
     stmt = select(Game).where(Game.id == game_id, Game.user_id == current_user.id)
-    result = await db.execute(stmt)
-    game = result.scalar_one_or_none()
+    game_result = await db.execute(stmt)
+    game = game_result.scalar_one_or_none()
     if game is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -200,13 +201,13 @@ async def get_game_analysis(
         )
 
     # Get position analyses
-    stmt = (
+    position_stmt = (
         select(PositionAnalysis)
         .where(PositionAnalysis.game_id == game_id)
         .order_by(PositionAnalysis.ply)
     )
-    result = await db.execute(stmt)
-    positions = result.scalars().all()
+    position_result = await db.execute(position_stmt)
+    positions = position_result.scalars().all()
 
     return [
         PositionResponse(
@@ -242,7 +243,7 @@ jobs_router = APIRouter(prefix="/analysis-jobs", tags=["analysis"])
 )
 async def get_analysis_job(
     job_id: uuid.UUID,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> JobResponse:
     """Get status of an analysis job."""
@@ -290,7 +291,7 @@ async def get_analysis_job(
 )
 async def retry_analysis_job(
     job_id: uuid.UUID,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> JobResponse:
     """Retry a failed analysis job."""
@@ -358,7 +359,7 @@ async def retry_analysis_job(
 )
 async def cancel_analysis_job(
     job_id: uuid.UUID,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> JobResponse:
     """Cancel a running or queued analysis job."""
