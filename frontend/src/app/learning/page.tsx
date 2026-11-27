@@ -144,7 +144,7 @@ export default function LearningPage() {
                       <span className="text-slate-600">Puzzle accuracy</span>
                       <span className="font-medium">
                         {stat.puzzle_attempts > 0
-                          ? `${((stat.puzzle_correct / stat.puzzle_attempts) * 100).toFixed(0)}% ({stat.puzzle_correct}/{stat.puzzle_attempts})`
+                          ? `${((stat.puzzle_correct / stat.puzzle_attempts) * 100).toFixed(0)}% (${stat.puzzle_correct}/${stat.puzzle_attempts})`
                           : "—"}
                       </span>
                     </div>
