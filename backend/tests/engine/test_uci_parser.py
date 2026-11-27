@@ -1,9 +1,18 @@
 """UCI parser tests using recorded engine transcripts (no engine needed)."""
 
 
-import chess
+from pathlib import Path
 
-from app.engine.uci import EngineInfo, StockfishProcess, _white_perspective
+import chess
+import pytest
+
+from app.engine.uci import (
+    EngineConfig,
+    EngineError,
+    EngineInfo,
+    StockfishProcess,
+    _white_perspective,
+)
 
 
 class TestEngineInfoParsing:
@@ -77,6 +86,12 @@ class TestBestMoveParsing:
         assert bm.move == "e2e4"
         assert bm.ponder == "e7e5"
 
+    def test_FR_04_parse_stockfish_no_legal_move(self) -> None:
+        proc = StockfishProcess.__new__(StockfishProcess)
+        bm = proc._parse_bestmove("bestmove (none)")
+        assert bm.move == ""
+        assert bm.ponder is None
+
     def test_parse_long_moves(self) -> None:
         proc = StockfishProcess.__new__(StockfishProcess)
         line = "bestmove e7e8q"
@@ -98,3 +113,34 @@ def test_FR_04_engine_scores_are_stored_from_white_perspective() -> None:
 
     assert cp_info.score_cp == -45
     assert mate_info.score_mate == -3
+
+
+def test_FR_04_relative_stockfish_path_is_anchored_to_repository_root(monkeypatch) -> None:
+    monkeypatch.setenv("STOCKFISH_PATH", "tools/windows/stockfish.exe")
+    config = EngineConfig.from_env()
+    repository_root = Path(__file__).resolve().parents[3]
+    assert config.path == str(repository_root / "tools/windows/stockfish.exe")
+
+
+def test_FR_04_missing_stockfish_path_is_rejected(monkeypatch) -> None:
+    monkeypatch.delenv("STOCKFISH_PATH", raising=False)
+
+    with pytest.raises(EngineError):
+        EngineConfig.from_env().validate()
+
+
+def test_FR_04_empty_stockfish_path_is_rejected(monkeypatch) -> None:
+    monkeypatch.setenv("STOCKFISH_PATH", "")
+
+    with pytest.raises(EngineError):
+        EngineConfig.from_env().validate()
+
+
+def test_FR_04_stockfish_directory_path_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(EngineError):
+        EngineConfig(path=str(tmp_path)).validate()
+
+
+def test_FR_04_nonexistent_stockfish_file_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(EngineError):
+        EngineConfig(path=str(tmp_path / "missing-stockfish.exe")).validate()

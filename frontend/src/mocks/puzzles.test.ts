@@ -15,6 +15,9 @@ describe("puzzle mock", () => {
     for (let i = 0; i < 4; i += 1) seen.add(nextPuzzle(i).id);
     const rejected = debugCatalog().find((item) => item.verification_status === "rejected_ambiguous");
     expect(seen.has(rejected!.id)).toBe(false);
+    const pin = debugCatalog().find((item) => item.theme === "pin");
+    expect(pin?.verification_status).toBe("rejected_ambiguous");
+    expect(seen.has(pin!.id)).toBe(false);
   });
 
   it("records an incorrect attempt without revealing the solution", () => {
@@ -40,9 +43,9 @@ describe("puzzle mock", () => {
     expect(result?.attempt.solution_json).toBeTruthy();
   });
 
-  it("progressive hints and multi-move engine reply", () => {
-    const puzzle = nextPuzzle(1);
-    expect(puzzle.theme).toBe("pin");
+  it("provides progressive hints for a verified puzzle", () => {
+    const puzzle = nextPuzzle(0);
+    expect(puzzle.theme).toBe("back_rank_mate");
     const first = puzzleHint(puzzle.id);
     expect(first?.hint).toContain("Theme:");
     expect(hintsUsed(puzzle.id)).toBe(1);
@@ -50,12 +53,7 @@ describe("puzzle mock", () => {
     expect(second?.hint).toContain("from-square");
     expect(hintsUsed(puzzle.id)).toBe(2);
 
-    const afterFirst = submitAttempt(puzzle.id, { submitted_moves: ["g1f3"], hints_used: 2 });
-    expect(afterFirst?.status).toBe("in_progress");
-    expect(afterFirst?.engine_reply).toBe("b8c6");
-    expect(afterFirst?.attempt.solution_json).toBeUndefined();
-
-    const solved = submitAttempt(puzzle.id, { submitted_moves: ["g1f3", "f1b5"], hints_used: 2 });
+    const solved = submitAttempt(puzzle.id, { submitted_moves: ["a1a8"], hints_used: 2 });
     expect(solved?.status).toBe("correct");
   });
 

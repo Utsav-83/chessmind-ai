@@ -43,14 +43,14 @@
   - Analysis math (app/engine/math.py): win probability (D4 logistic formula, k=0.00368208), mover-perspective helpers (*_for_mover), classification with configurable thresholds (best<1, good<5, inaccuracy<10, mistake<20, blunder>=20), missed_mate/allowed_mate flags, critical moment detection (large swing, missed mate, only-move).
   - Golden file generator (scripts/make_golden.py): creates tests/golden/*.json with engine version, settings, math constants, regeneration command.
   - CLI (app/cli/analyze.py): `python -m app.cli.analyze <pgn>` outputs table/JSON with ply, SAN, eval, win%, loss, class, accuracy, critical moments.
-  - Tests: 41 engine tests pass (math unit, UCI parser, integration marked @pytest.mark.engine auto-skipped without Stockfish).
+  - Historical test result: 41 engine tests were previously reported as passing; the engine integration tests are marked @pytest.mark.engine and must never auto-skip when Stockfish is missing. That historical result is not current acceptance evidence.
   - Job queue (app/services/job_queue.py): FOR UPDATE SKIP LOCKED, heartbeat, stale job requeue, progress tracking.
   - Analysis service (app/services/analysis.py): orchestrates game analysis, stores position_analyses, replaces in transaction.
   - API routes (app/api/v1/analysis.py): POST /games/{id}/analysis, GET /analysis-jobs/{id}, retry, cancel, GET /games/{id}/analysis.
   - Worker entry point (app/workers/main.py): heartbeat loop, concurrent job processing, graceful shutdown.
   - Benchmark script (scripts/bench_analysis.py): wall time, time/position, peak memory.
   - Tests: 13 job queue/analysis service tests pass (enqueue, claim, skip_locked, progress, complete, fail, cancel, requeue, concurrency, crash recovery, end-to-end with fake engine).
-  - Full suite: backend 129 passed (7 engine skipped), frontend 44/44 vitest, 29/33 e2e-mock (analysis/explanations fail as expected - real backend not running), contract 25/25, schema diff clean, alembic check clean (exit 0), mypy clean, ruff clean (1 pre-existing W292 in frozen 0002).
+  - Historical full-suite note: backend 129 passed with 7 engine tests skipped, frontend 44/44 vitest, 29/33 e2e-mock, contract 25/25. The 7 engine skips are not valid acceptance under the current rule and are not counted as verified; old lint/typecheck counts are superseded by the current re-audit.
   - No contract changes needed; analysis domain stays mocked until Prompt 10.
   - One known gap: end-to-end test with fake engine stores 0 positions (mock wiring issue, not core functionality).
 
@@ -69,3 +69,142 @@
 - Known gaps: real Puzzles Playwright has 5/7 failures because no verified public puzzle fixtures exist; the mock opening pin fixture violates D9. `.env.real` keeps puzzles mocked.
 - New decisions: D14 defines a 30-day recent-solve window; D15 accepts a forced mate over a non-mating runner-up despite compressed win-probability gap.
 - Date: 2026-11-26
+- Prompt: B-01 D9 mock puzzle validation (FR-12)
+- What works: depth-20 MultiPV-3 Stockfish test validates every published puzzle with D4 win probability; invalid pin fixture is rejected.
+- Known gaps: no replacement pin puzzle is in the verified mock catalog; engine-backed Vitest requires STOCKFISH_PATH.
+- New decisions: none; retained D9 and its D15 forced-mate uniqueness rule.
+- Date: 2026-11-26
+- Prompt: B-03 terminal-position analysis guard (FR-04)
+- What works: analysis now bypasses Stockfish for terminal boards and stores White-perspective decisive/draw scores.
+- Known gaps: DB-backed service tests were not run because chessmind_test connectivity hung; engine suite passed.
+- New decisions: D17 records terminal scores as ±10000 cp for wins and 0 cp for draws.
+- Date: 2026-11-26
+- Prompt: D5 critical-moment depth+4 reanalysis (FR-06)
+- What works: identified preliminary criticals, searches their before/after positions at depth+4 with MultiPV>=2, and rebuilds persisted labels from deeper scores.
+- Known gaps: DB-backed service tests were not run; final full engine run hung after startup output, while pure math tests passed.
+- New decisions: none; D5 and D17 remain the governing decisions.
+- Date: 2026-11-26
+- Prompt: B-07 terminal engine wrapper and relative Stockfish path (FR-04)
+- What works: terminal boards return deterministic White-perspective scores and no move; `(none)` parses as an empty move; relative engine paths anchor at repository root.
+- Known gaps: async engine integration test stalls during Windows event-loop setup in this environment; parser/path tests pass.
+- New decisions: none.
+- Date: 2026-11-26
+- Prompt: B-05/B-06 integration contract and route parity tests
+- What works: explicit mounted-route pending assertion added; mounted integration contract covers list/connect/get/sync/games/delete, auth, errors, headers, and cross-user 404s.
+- Known gaps: DB-backed contract behavior tests not run because localhost:5432 is unreachable; static contract tests passed.
+- New decisions: none.
+- Date: 2026-11-26
+- Prompt: B-02 verify atomic integration game import and retry safety (NFR-02)
+- What works: reviewed commit a640cbe; game upload and IntegrationGame mapping share a savepoint and commit together; failure/retry no-orphan test added.
+- Known gaps: regression test not run because chessmind_test connectivity hung before database identity could be verified.
+- New decisions: none.
+- Date: 2026-11-26
+- Prompt: B-08 remove unspecified accuracy placeholder (FR-14)
+- What works: removed unused accuracy_score returning a constant and its package export; D4 contains no accuracy aggregation formula.
+- Known gaps: FR-14 accuracy aggregation still needs a product formula before implementation.
+- New decisions: D18 records that no accuracy helper is exposed until the formula is specified.
+- Date: 2026-11-27
+- Prompt: E2E real script database safety
+- What works: compose DB_NAME now controls the Postgres database, API/worker URLs, and healthcheck; script rejects unsafe DB names before Docker or migrations and starts worker.
+- Known gaps: script intentionally not run; caller must choose an existing *_scratch or *_test database.
+- New decisions: none.
+- Date: 2026-11-27
+- Prompt: B-10 fix mock E2E server port readiness
+- What works: Playwright webServer now sets Next.js PORT from FRONTEND_PORT; cold-start mock run reached all 32 tests.
+- Known gaps: 31 passed, 1 failed because the multi-move spec still expects a rejected pin puzzle to be served.
+- New decisions: none.
+- Date: 2026-11-27
+- Prompt: P15 release artifacts
+- What works: Added performance, demo, backup, seed, traceability, release-checklist artifacts and CI security/dependency/secret scan job.
+- Known gaps: Benchmark, seed/backup restore, scan run, backend suite and real E2E remain unverified; recorded mock E2E is 31/32; P13/P14 gaps remain.
+- New decisions: None.
+- Date: 2026-11-27
+
+
+- Prompt: Full 125-item re-audit and Must level-4 check (NFR-03, NFR-09)
+- What works: Current report records 17 DONE, 15 PARTIAL, 11 MISSING, 82 UNVERIFIED; frontend lint/typecheck/Vitest/build, Ruff, 54 pure engine tests, 3 static contract tests, Docker Compose config and raw UCI handshake results are recorded.
+- Known gaps: 0/11 Must requirements verified end to end; DB connection and Docker daemon unavailable; Playwright readiness stalled; empty `STOCKFISH_PATH` resolves to repo root and validation accepts it; mypy reports 27 errors; learning/historical backend absent; two TODO comments and a NotImplementedError handler remain.
+- New decisions: None. Engine tests must never auto-skip; no completion credit is given for a stalled or unrun acceptance check.
+- Date: 2026-11-27
+- Prompt: Stockfish path validation (FR-04)
+- What works: EngineConfig preserves unset/empty STOCKFISH_PATH for validation and rejects blank, directory, and nonexistent paths with EngineError; relative binary paths still resolve from the repository root.
+- Known gaps: Full engine integration suite was not run in this task; only tests/engine/test_uci_parser.py ran.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: Mock multi-move puzzle fixture audit (FR-13)
+- What works: Confirmed the only verified mock puzzle is the one-move back-rank mate; the pin entry is rejected as ambiguous.
+- Known gaps: No verified multi-move puzzle exists; the full mock E2E attempt stalled before webServer readiness, so no suite count is available.
+- New decisions: Preserve the multi-move test requirement; do not replace it with a weaker single-move assertion.
+- Date: 2026-11-27
+- Prompt: P13 learning evidence, recommendations, and progress routes (FR-14, FR-15, FR-16)
+- What works: Added own-side evidence, D11 recency/confidence, verified-puzzle recommendations, profile/progress schemas and authenticated routes; generated frontend API types.
+- Known gaps: DB-backed learning and contract HTTP tests timed out against chessmind_test; the learning frontend domain remains mocked per instruction.
+- New decisions: D19 preserves completed/dismissed recommendation choices; no accuracy fields because D18 leaves the formula unspecified.
+- Date: 2026-11-27
+
+- Prompt: P14 historical retrieval (FR-09–FR-11)
+- What works: Added local PGN indexing/retrieval, disabled online adapter, normalized fuzzy resolver at `NAME_MATCH_THRESHOLD = 0.85`, authenticated search/import routes, and queued analysis on import.
+- Known gaps: Async historical and HTTP tests could not finish because this Windows environment hangs creating asyncio socketpair event loops; historical frontend remains mocked and no real E2E flip was attempted.
+- New decisions: D20 returns all candidates at or above the normalized-name threshold for explicit selection; no silent choice.
+- Date: 2026-11-27
+
+- Prompt: FR-13 verified multi-move puzzle
+- What works: Added a depth-20 Stockfish-verified mate-in-two mock (Nf6+ Kh8 Qxh7#), checked D9 at both solver positions and checked ...Kh8 as best defence; updated the E2E selection and move inputs.
+- Known gaps: Backend accumulated-move handling appears to reject a second solver move after applying its automatic reply; real-mode parity remains unverified and is outside this frontend change.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: FR-13 resumed multi-move puzzle attempts
+- What works: Attempt handling resumes the latest in-progress solver line, replays its stored engine replies, and accepts the next solver move without revealing the solution before completion.
+- Known gaps: The DB-backed regression test was written but not run per instruction.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: FR-04 effective analysis depth
+- What works: Analysis resolves one effective job depth for base and critical-moment searches; deeper searches use that value plus four. Qxf7 test configures engine default 16 with job override 10.
+- Known gaps: DB-backed Qxf7 and depth override tests were not run per instruction.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: FR-04 Qxf7 fake variations
+- What works: Qxf7 fake results now mirror the real AnalysisResult single-PV variations shape and assert zero depth-14 calls for a non-critical game.
+- Known gaps: DB-backed Qxf7 test not run per instruction.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: Worker Docker editable install
+- What works: Dockerfile.worker copies the declared app package before pip install -e, preventing the missing package directory error.
+- Known gaps: Worker image build was not run; its pinned Stockfish download/checksum remains an independent build-time check.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: E2E real migration ordering
+- What works: Compose disables API create_all startup; e2e-real waits for healthy Postgres, migrates, then starts API and worker.
+- Known gaps: Docker flow not run; dev-real does not yet invoke Alembic and needs an existing schema or a separately run migration.
+- New decisions: Compose uses Alembic as the only schema creator.
+- Date: 2026-11-27
+
+- Prompt: FR-13 rendered puzzle theme assertion
+- What works: E2E selection and assertion match the rendered "mate in n" label; solver moves and completion checks remain unchanged.
+- Known gaps: Playwright was not run in this task.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: FR-13 real-mode puzzle E2E seed
+- What works: Isolated worker CLI re-verifies and seeds the fixed back-rank and mate-in-2 catalog rows; e2e-real can unmock puzzles per run.
+- Known gaps: Docker real-mode E2E was not run; worker Stockfish image and migration flow remain to be exercised by the user.
+- New decisions: None; this seeding behavior follows the task requirements.
+- Date: 2026-11-27
+
+- Prompt: FR-13 puzzle E2E flow and leak detection
+- What works: Leak detector parses captured JSON and allows null solution_json; multi-move spec solves back-rank before loading mate-in-2.
+- Known gaps: Browser suites not run per instruction.
+- New decisions: None.
+- Date: 2026-11-27
+
+- Prompt: Demo guide audit and 8-minute script
+- What works: DEMO.md now matches the .env.real banner, seeded games and current UI flows.
+- Known gaps: Browser walkthrough and database seeding were not run.
+- New decisions: None.
+- Date: 2026-11-27

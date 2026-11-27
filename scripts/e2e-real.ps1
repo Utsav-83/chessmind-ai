@@ -10,10 +10,17 @@
 #   FRONTEND_PORT (default 3000) - frontend dev server port
 #   API_PORT (default 8000)      - API server port
 #   E2E_SPEC (optional)          - one Playwright spec file path
+#   E2E_REAL_DOMAIN (optional)   - unmock a domain for this run (puzzles seeds its catalog)
 # If a port is already in use, the script exits with a clear error.
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+$databaseName = if ($env:DB_NAME) { $env:DB_NAME } else { "chessmind" }
+Write-Host "Database: $databaseName" -ForegroundColor Cyan
+if ($databaseName -notmatch '(_scratch|_test)$') {
+    Write-Host "ERROR: refusing to run migrations against '$databaseName'; DB_NAME must end in _scratch or _test." -ForegroundColor Red
+    exit 1
+}
 
 # Preflight: verify the Docker engine is running before anything else, so a
 # dead daemon fails fast here instead of at the first compose call.
@@ -75,29 +82,64 @@ if ($portBusy) {
 $prevDebug = $env:DEBUG
 $prevSecret = $env:SECRET_KEY
 $prevCorsOrigins = $env:CORS_ORIGINS
+$prevDbName = $env:DB_NAME
+$prevMockDomains = $env:NEXT_PUBLIC_MOCK_DOMAINS
 $env:DEBUG = "false"
 $env:SECRET_KEY = "$([guid]::NewGuid().ToString('N'))$([guid]::NewGuid().ToString('N'))"
 $env:FRONTEND_PORT = $frontendPort
 $env:API_PORT = $apiPort
+$env:DB_NAME = $databaseName
 $env:CORS_ORIGINS = @("http://localhost:$frontendPort", "http://127.0.0.1:$frontendPort") | ConvertTo-Json -Compress
+$realDomain = $env:E2E_REAL_DOMAIN
+if ($realDomain) {
+    $mockDomainsLine = Get-Content (Join-Path $repo ".env.real") |
+        Where-Object { $_ -match '^NEXT_PUBLIC_MOCK_DOMAINS=' } |
+        Select-Object -First 1
+    if (-not $mockDomainsLine) { throw ".env.real has no NEXT_PUBLIC_MOCK_DOMAINS setting" }
+    $configuredDomains = $mockDomainsLine.Substring("NEXT_PUBLIC_MOCK_DOMAINS=".Length)
+    $env:NEXT_PUBLIC_MOCK_DOMAINS = (($configuredDomains -split ',') |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and $_ -ne $realDomain }) -join ','
+}
 Copy-Item (Join-Path $repo ".env.real") (Join-Path $repo "frontend\.env.local") -Force
 
 Push-Location $repo
 try {
-    # Only the services the E2E suite needs; the worker image pulls Stockfish
-    # from GitHub at build time and is not used by these tests (its domains
-    # stay mocked).
-    docker compose -f infra/docker-compose.yml up -d postgres api
-    if ($LASTEXITCODE -ne 0) { throw "docker compose up failed" }
+    docker compose -f infra/docker-compose.yml up -d postgres
+    if ($LASTEXITCODE -ne 0) { throw "postgres start failed" }
 
-    # app/ is bind-mounted read-only and uvicorn runs without --reload, so
-    # recreate the api container to guarantee it serves the current code.
-    docker compose -f infra/docker-compose.yml up -d --force-recreate api
-    if ($LASTEXITCODE -ne 0) { throw "api recreate failed" }
+    $postgresContainerId = docker compose -f infra/docker-compose.yml ps -q postgres
+    if ($LASTEXITCODE -ne 0 -or -not $postgresContainerId) { throw "could not find postgres container" }
+    Write-Host "Waiting for Postgres to become healthy..." -ForegroundColor Yellow
+    $postgresDeadline = (Get-Date).AddSeconds(90)
+    $postgresHealthy = $false
+    while ((Get-Date) -lt $postgresDeadline) {
+        $postgresHealth = docker inspect --format '{{.State.Health.Status}}' $postgresContainerId
+        if ($LASTEXITCODE -ne 0) { throw "could not inspect postgres health" }
+        if ($postgresHealth -eq "healthy") { $postgresHealthy = $true; break }
+        if ($postgresHealth -eq "unhealthy") { throw "Postgres container is unhealthy" }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $postgresHealthy) { throw "Postgres did not become healthy within 90s" }
 
     Write-Host "Running database migrations..." -ForegroundColor Yellow
-    docker compose -f infra/docker-compose.yml run --rm api alembic upgrade head
+    docker compose -f infra/docker-compose.yml build api
+    if ($LASTEXITCODE -ne 0) { throw "api image build failed" }
+    docker compose -f infra/docker-compose.yml run --rm --no-deps api alembic upgrade head
     if ($LASTEXITCODE -ne 0) { throw "migrations failed" }
+
+    if ($realDomain -eq "puzzles") {
+        Write-Host "Building worker image for the Stockfish-verified puzzle seed..." -ForegroundColor Yellow
+        docker compose -f infra/docker-compose.yml build worker
+        if ($LASTEXITCODE -ne 0) { throw "worker image build failed" }
+        docker compose -f infra/docker-compose.yml run --rm --no-deps worker python -m app.cli.seed_e2e_puzzles
+        if ($LASTEXITCODE -ne 0) { throw "verified puzzle seed failed" }
+    }
+
+    # app/ is bind-mounted read-only and the API/worker run without reload, so
+    # create them only after Alembic has completed and recreate to serve current code.
+    docker compose -f infra/docker-compose.yml up -d --force-recreate api worker
+    if ($LASTEXITCODE -ne 0) { throw "api/worker start failed" }
 
     Write-Host "Waiting for API to become healthy on port $apiPort..." -ForegroundColor Yellow
     $deadline = (Get-Date).AddSeconds(90)
@@ -131,6 +173,8 @@ try {
     if ($null -eq $prevDebug) { Remove-Item Env:DEBUG -ErrorAction SilentlyContinue } else { $env:DEBUG = $prevDebug }
     if ($null -eq $prevSecret) { Remove-Item Env:SECRET_KEY -ErrorAction SilentlyContinue } else { $env:SECRET_KEY = $prevSecret }
     if ($null -eq $prevCorsOrigins) { Remove-Item Env:CORS_ORIGINS -ErrorAction SilentlyContinue } else { $env:CORS_ORIGINS = $prevCorsOrigins }
+    if ($null -eq $prevDbName) { Remove-Item Env:DB_NAME -ErrorAction SilentlyContinue } else { $env:DB_NAME = $prevDbName }
+    if ($null -eq $prevMockDomains) { Remove-Item Env:NEXT_PUBLIC_MOCK_DOMAINS -ErrorAction SilentlyContinue } else { $env:NEXT_PUBLIC_MOCK_DOMAINS = $prevMockDomains }
 }
 
 if ($code -ne 0) { exit $code }

@@ -3,7 +3,7 @@
 import json
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import chess
 from sqlalchemy import select
@@ -382,7 +382,9 @@ class ExplanationService:
 
         # Determine side to move from FEN
         board = chess.Board(pos.fen)
-        side = "white" if board.turn == chess.WHITE else "black"
+        side: Literal["white", "black"] = (
+            "white" if board.turn == chess.WHITE else "black"
+        )
 
         # Win probability
         wp_before = win_probability(pos.eval_before_cp, pos.eval_before_mate, side, DEFAULT_K)

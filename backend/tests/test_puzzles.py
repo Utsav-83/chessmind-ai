@@ -126,6 +126,48 @@ async def test_FR_12_hints_progress_and_correct_attempt_reveals_solution(
 
 
 @pytest.mark.asyncio
+async def test_FR_13_multimove_attempt_resumes_after_engine_reply_without_early_solution(
+    client: AsyncClient, auth_token: str, db_session: AsyncSession
+) -> None:
+    puzzle = Puzzle(
+        owner_user_id=None,
+        fen="r1b1rqk1/pp3p1p/2n1p1pQ/3p3N/3P4/2PB4/P4PPP/R4RK1 w - - 3 18",
+        side_to_move=SideToMove.WHITE,
+        theme="mate_in_n",
+        difficulty=Difficulty.MEDIUM,
+        solution_json={
+            "solver_moves": ["h5f6", "h6h7"],
+            "engine_replies": {"h5f6": "g8h8"},
+        },
+        verification_status=VerificationStatus.VERIFIED,
+    )
+    db_session.add(puzzle)
+    await db_session.commit()
+
+    first = await client.post(
+        f"/api/v1/puzzles/{puzzle.id}/attempts",
+        json={"submitted_moves": ["h5f6"]},
+    )
+    assert first.status_code == 201, first.text
+    first_body = first.json()
+    assert first_body["status"] == "in_progress"
+    assert first_body["engine_reply"] == "g8h8"
+    assert first_body.get("solution_json") is None
+    assert "h6h7" not in first.text
+
+    second = await client.post(
+        f"/api/v1/puzzles/{puzzle.id}/attempts",
+        json={"submitted_moves": ["h6h7"]},
+    )
+    assert second.status_code == 201, second.text
+    second_body = second.json()
+    assert second_body["status"] == "correct"
+    assert second_body["is_correct"] is True
+    assert second_body["submitted_moves"] == ["h5f6", "h6h7"]
+    assert second_body["solution_json"]["solver_moves"] == ["h5f6", "h6h7"]
+
+
+@pytest.mark.asyncio
 async def test_FR_12_other_users_puzzle_returns_404(
     client: AsyncClient, auth_token: str, db_session: AsyncSession
 ) -> None:

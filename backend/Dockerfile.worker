@@ -1,7 +1,7 @@
 # ChessMind AI Worker - Python worker with Stockfish
 # Stockfish version and SHA-256 pinned per D3
 ARG STOCKFISH_VERSION=16.1
-ARG STOCKFISH_SHA256=01a8cbe27fabf6aad1c6393d2510982805f682c8c61243cad2e84f51e974505a
+ARG STOCKFISH_SHA256=4fc468eb2830db08c7340aa16a9f53f99c1847ddd8083e8c7ae84860fcde6417
 
 FROM python:3.11-slim AS base
 
@@ -35,12 +35,15 @@ RUN set -eux; \
     rm -rf /tmp/stockfish /tmp/stockfish.tar; \
     stockfish version
 
-# Install Python dependencies
+# Setuptools resolves the explicitly declared `app` package while creating
+# editable-install metadata, so the package directory must exist first.
 COPY pyproject.toml README.md ./
+COPY app ./app
+
+# Install Python dependencies
 RUN pip install --no-cache-dir -e ".[dev]"
 
-# Copy application code
-COPY app ./app
+# Copy runtime support files
 COPY alembic.ini ./
 COPY migrations ./migrations
 

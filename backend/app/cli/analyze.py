@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import chess
@@ -57,9 +58,10 @@ Examples:
 def load_pgn(path: str | None) -> chess.pgn.Game:
     """Load PGN from file or stdin."""
     if path is None or path == "-":
-        return chess.pgn.read_game(sys.stdin)
-    with Path(path).open() as f:
-        game = chess.pgn.read_game(f)
+        game = chess.pgn.read_game(sys.stdin)
+    else:
+        with Path(path).open() as f:
+            game = chess.pgn.read_game(f)
     if game is None:
         raise ValueError(f"Failed to parse PGN from {path}")
     return game
@@ -182,12 +184,14 @@ async def main() -> int:
 
     # Build config
     config = EngineConfig.from_env()
-    if args.depth is not None:
-        config.depth = args.depth
-    if args.nodes is not None:
-        config.nodes = args.nodes
-    if args.movetime is not None:
-        config.movetime_ms = args.movetime
+    config = replace(
+        config,
+        depth=args.depth if args.depth is not None else config.depth,
+        nodes=args.nodes if args.nodes is not None else config.nodes,
+        movetime_ms=(
+            args.movetime if args.movetime is not None else config.movetime_ms
+        ),
+    )
 
     try:
         config.validate()

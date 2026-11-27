@@ -11,6 +11,7 @@ from app.api.v1.deps import get_current_user, get_db
 from app.models.explanation import Explanation
 from app.models.game import Game
 from app.models.position_analysis import PositionAnalysis
+from app.models.user import User
 from app.services.explanation import create_explanation_service
 
 router = APIRouter(prefix="/games", tags=["explanations"])
@@ -42,14 +43,14 @@ async def list_explanations(
     game_id: uuid.UUID,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ExplanationPageResponse:
     """List AI explanations for game positions."""
     # Verify game exists and belongs to user
-    stmt = select(Game).where(Game.id == game_id, Game.user_id == current_user.id)
-    result = await db.execute(stmt)
-    game = result.scalar_one_or_none()
+    game_stmt = select(Game).where(Game.id == game_id, Game.user_id == current_user.id)
+    game_result = await db.execute(game_stmt)
+    game = game_result.scalar_one_or_none()
     if game is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -57,7 +58,7 @@ async def list_explanations(
         )
 
     # Get explanations via position analyses
-    stmt = (
+    explanation_stmt = (
         select(Explanation)
         .join(PositionAnalysis, Explanation.position_analysis_id == PositionAnalysis.id)
         .where(PositionAnalysis.game_id == game_id)
@@ -65,8 +66,8 @@ async def list_explanations(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
-    result = await db.execute(stmt)
-    explanations = result.scalars().all()
+    explanation_result = await db.execute(explanation_stmt)
+    explanations = explanation_result.scalars().all()
 
     # Count total
     from sqlalchemy import func
@@ -104,7 +105,7 @@ async def list_explanations(
 )
 async def retry_explanation(
     explanation_id: uuid.UUID,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ExplanationResponse:
     """Retry an explanation generation."""

@@ -21,7 +21,7 @@ ALL_KNOWN_OPS = {
     "coachChat",
     "searchHistoricalGames", "importHistoricalGame",
     "nextPuzzle", "generatePuzzle", "puzzleHint", "submitPuzzleAttempt",
-    "getLearningProfile", "listRecommendations",
+    "getLearningProfile", "listRecommendations", "getLearningProgress",
     "listIntegrations", "connectIntegrationAccount", "getIntegrationAccount",
     "deleteIntegrationAccount", "syncIntegrationAccount", "listIntegrationGames",
 }

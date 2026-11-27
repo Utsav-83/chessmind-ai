@@ -81,3 +81,10 @@
 - **Follow-up:** Implement the nullable field in migration 0007 and backend schemas, regenerate `frontend/src/api/schema.ts`, and fix the integration sync mock to return `game_id: null` and the actual `integration_account_id`.
 - **Additional contract request:** The backend limits a user to five linked platform accounts, but the connect operation has no documented error code/status for reaching that limit. Specify the intended response code and error code.
 - **Requester:** Integration sync contract review.
+
+## 2026-11-27 — Learning progress contract (approved P13)
+
+- **Request:** Add authenticated `GET /api/v1/learning/progress` for puzzle history, theme trends, games excluded for missing `user_color`, and completed activity counts.
+- **Change:** Added `LearningProgress` and supporting response schemas; omitted accuracy fields because D18 does not define an aggregation formula. Regenerated `frontend/src/api/schema.ts`.
+- **Approval:** Human approved the endpoint and contract change in-session on 2026-11-27.
+- **Requester:** P13 learning implementation.

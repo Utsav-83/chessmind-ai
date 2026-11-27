@@ -8,7 +8,7 @@ import asyncio
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Optional
+from pathlib import Path
 
 import chess
 
@@ -20,9 +20,21 @@ class EngineConfig:
     threads: int = 1
     hash_mb: int = 64
     multipv: int = 1
-    depth: Optional[int] = None
-    nodes: Optional[int] = None
-    movetime_ms: Optional[int] = None
+    depth: int | None = None
+    nodes: int | None = None
+    movetime_ms: int | None = None
+
+    def __post_init__(self) -> None:
+        raw_path = self.path.strip()
+        if not raw_path:
+            object.__setattr__(self, "path", "")
+            return
+
+        path = Path(raw_path).expanduser()
+        if not path.is_absolute():
+            repository_root = Path(__file__).resolve().parents[3]
+            path = repository_root / path
+        object.__setattr__(self, "path", str(path.resolve()))
 
     @classmethod
     def from_env(cls) -> "EngineConfig":
@@ -32,16 +44,33 @@ class EngineConfig:
         multipv = int(os.environ.get("STOCKFISH_MULTIPV", "1"))
         depth = int(os.environ.get("STOCKFISH_DEPTH", "16"))
         nodes = int(os.environ["STOCKFISH_NODES"]) if "STOCKFISH_NODES" in os.environ else None
-        movetime_ms = int(os.environ["STOCKFISH_MOVETIME_MS"]) if "STOCKFISH_MOVETIME_MS" in os.environ else None
-        return cls(path=path, threads=threads, hash_mb=hash_mb, multipv=multipv, depth=depth, nodes=nodes, movetime_ms=movetime_ms)
+        movetime_ms = (
+            int(os.environ["STOCKFISH_MOVETIME_MS"])
+            if "STOCKFISH_MOVETIME_MS" in os.environ
+            else None
+        )
+        return cls(
+            path=path,
+            threads=threads,
+            hash_mb=hash_mb,
+            multipv=multipv,
+            depth=depth,
+            nodes=nodes,
+            movetime_ms=movetime_ms,
+        )
 
     def validate(self) -> None:
-        if not os.path.exists(self.path):
+        if not self.path.strip():
+            raise EngineError("STOCKFISH_PATH must be set to a Stockfish binary")
+        if not Path(self.path).is_file():
             raise EngineError(f"Stockfish binary not found at {self.path}")
         if not os.access(self.path, os.X_OK):
             raise EngineError(f"Stockfish binary at {self.path} is not executable")
         if self.depth is None and self.nodes is None and self.movetime_ms is None:
-            raise EngineError("At least one of STOCKFISH_DEPTH, STOCKFISH_NODES, or STOCKFISH_MOVETIME_MS must be set")
+            raise EngineError(
+                "At least one of STOCKFISH_DEPTH, STOCKFISH_NODES, or "
+                "STOCKFISH_MOVETIME_MS must be set"
+            )
 
 
 class EngineError(Exception):
@@ -57,12 +86,12 @@ class EngineCrashError(EngineError):
 @dataclass(frozen=True)
 class EngineInfo:
     """Parsed 'info' line from Stockfish."""
-    depth: Optional[int] = None
-    seldepth: Optional[int] = None
-    multipv: Optional[int] = None
-    score_cp: Optional[int] = None  # centipawns from White's perspective
-    score_mate: Optional[int] = None  # mate in N, positive = White mates
-    nodes: Optional[int] = None
+    depth: int | None = None
+    seldepth: int | None = None
+    multipv: int | None = None
+    score_cp: int | None = None  # centipawns from White's perspective
+    score_mate: int | None = None  # mate in N, positive = White mates
+    nodes: int | None = None
     pv: tuple[str, ...] = ()
 
 
@@ -70,7 +99,7 @@ class EngineInfo:
 class BestMove:
     """Parsed 'bestmove' line from Stockfish."""
     move: str  # UCI
-    ponder: Optional[str] = None  # UCI
+    ponder: str | None = None  # UCI
 
 
 @dataclass(frozen=True)
@@ -101,10 +130,10 @@ class StockfishProcess:
 
     def __init__(self, config: EngineConfig) -> None:
         self.config = config
-        self._process: Optional[asyncio.subprocess.Process] = None
-        self._stdin: Optional[asyncio.StreamWriter] = None
-        self._stdout: Optional[asyncio.StreamReader] = None
-        self._reader_task: Optional[asyncio.Task] = None
+        self._process: asyncio.subprocess.Process | None = None
+        self._stdin: asyncio.StreamWriter | None = None
+        self._stdout: asyncio.StreamReader | None = None
+        self._reader_task: asyncio.Task | None = None
         self._engine_id_name: str = ""
         self._started = False
         self._lines: asyncio.Queue[str] = asyncio.Queue()
@@ -211,9 +240,9 @@ class StockfishProcess:
     async def analyze(
         self,
         board: chess.Board,
-        depth: Optional[int] = None,
-        nodes: Optional[int] = None,
-        movetime_ms: Optional[int] = None,
+        depth: int | None = None,
+        nodes: int | None = None,
+        movetime_ms: int | None = None,
     ) -> AnalysisResult:
         """Analyze a position and return parsed result.
 
@@ -258,7 +287,7 @@ class StockfishProcess:
 
         # Parse output: read lines until bestmove
         info_lines: list[EngineInfo] = []
-        bestmove: Optional[BestMove] = None
+        bestmove: BestMove | None = None
 
         while True:
             line = await self._read_line()
@@ -297,7 +326,7 @@ class StockfishProcess:
             variations=variations,
         )
 
-    def _parse_info(self, line: str) -> Optional[EngineInfo]:
+    def _parse_info(self, line: str) -> EngineInfo | None:
         """Parse an 'info' line from Stockfish."""
         if not line.startswith("info "):
             return None
@@ -310,30 +339,51 @@ class StockfishProcess:
         while i < len(parts):
             token = parts[i]
             if token == "depth" and i + 1 < len(parts):
-                info = EngineInfo(depth=int(parts[i + 1]), **{k: v for k, v in info.__dict__.items() if k != "depth"})
+                info = EngineInfo(
+                    depth=int(parts[i + 1]),
+                    **{k: v for k, v in info.__dict__.items() if k != "depth"},
+                )
                 i += 2
             elif token == "seldepth" and i + 1 < len(parts):
-                info = EngineInfo(seldepth=int(parts[i + 1]), **{k: v for k, v in info.__dict__.items() if k != "seldepth"})
+                info = EngineInfo(
+                    seldepth=int(parts[i + 1]),
+                    **{k: v for k, v in info.__dict__.items() if k != "seldepth"},
+                )
                 i += 2
             elif token == "multipv" and i + 1 < len(parts):
-                info = EngineInfo(multipv=int(parts[i + 1]), **{k: v for k, v in info.__dict__.items() if k != "multipv"})
+                info = EngineInfo(
+                    multipv=int(parts[i + 1]),
+                    **{k: v for k, v in info.__dict__.items() if k != "multipv"},
+                )
                 i += 2
             elif token == "score" and i + 1 < len(parts):
                 score_type = parts[i + 1]
                 if score_type == "cp" and i + 2 < len(parts):
-                    info = EngineInfo(score_cp=int(parts[i + 2]), **{k: v for k, v in info.__dict__.items() if k != "score_cp"})
+                    info = EngineInfo(
+                        score_cp=int(parts[i + 2]),
+                        **{k: v for k, v in info.__dict__.items() if k != "score_cp"},
+                    )
                     i += 3
                 elif score_type == "mate" and i + 2 < len(parts):
-                    info = EngineInfo(score_mate=int(parts[i + 2]), **{k: v for k, v in info.__dict__.items() if k != "score_mate"})
+                    info = EngineInfo(
+                        score_mate=int(parts[i + 2]),
+                        **{k: v for k, v in info.__dict__.items() if k != "score_mate"},
+                    )
                     i += 3
                 else:
                     i += 2
             elif token == "nodes" and i + 1 < len(parts):
-                info = EngineInfo(nodes=int(parts[i + 1]), **{k: v for k, v in info.__dict__.items() if k != "nodes"})
+                info = EngineInfo(
+                    nodes=int(parts[i + 1]),
+                    **{k: v for k, v in info.__dict__.items() if k != "nodes"},
+                )
                 i += 2
             elif token == "pv":
                 pv_moves = parts[i + 1:]
-                info = EngineInfo(pv=tuple(pv_moves), **{k: v for k, v in info.__dict__.items() if k != "pv"})
+                info = EngineInfo(
+                    pv=tuple(pv_moves),
+                    **{k: v for k, v in info.__dict__.items() if k != "pv"},
+                )
                 break
             else:
                 i += 1
@@ -345,6 +395,8 @@ class StockfishProcess:
             return BestMove(move="", ponder=None)
         parts = line.split()
         move = parts[1] if len(parts) > 1 else ""
+        if move == "(none)":
+            move = ""
         ponder = parts[3] if len(parts) > 3 and parts[2] == "ponder" else None
         return BestMove(move=move, ponder=ponder)
 
@@ -357,7 +409,7 @@ class StockfishProcess:
                 self._stdin.write(b"quit\n")
                 await self._stdin.drain()
             await asyncio.wait_for(self._process.wait(), timeout=5.0)
-        except (asyncio.TimeoutError, ProcessLookupError):
+        except (TimeoutError, ProcessLookupError):
             if self._process and self._process.returncode is None:
                 self._process.kill()
                 await self._process.wait()
@@ -376,10 +428,10 @@ class StockfishProcess:
 
 async def analyze_position(
     board: chess.Board,
-    config: Optional[EngineConfig] = None,
-    depth: Optional[int] = None,
-    nodes: Optional[int] = None,
-    movetime_ms: Optional[int] = None,
+    config: EngineConfig | None = None,
+    depth: int | None = None,
+    nodes: int | None = None,
+    movetime_ms: int | None = None,
 ) -> AnalysisResult:
     """Convenience function for one-shot analysis.
 
@@ -387,6 +439,17 @@ async def analyze_position(
     """
     config = config or EngineConfig.from_env()
     config.validate()
+    if board.is_game_over():
+        outcome = board.outcome()
+        score_cp = 0
+        if outcome is not None and outcome.winner is not None:
+            score_cp = 10_000 if outcome.winner == chess.WHITE else -10_000
+        return AnalysisResult(
+            info=EngineInfo(score_cp=score_cp, depth=0, nodes=0),
+            bestmove=BestMove(move=""),
+            engine_id_name="terminal position (Stockfish not invoked)",
+        )
+
     process = StockfishProcess(config)
     try:
         await process.start()

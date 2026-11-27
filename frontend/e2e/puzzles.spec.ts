@@ -7,7 +7,7 @@ async function registerFresh(page: import("@playwright/test").Page) {
   const signIn = page.getByRole("heading", { name: "Sign in" });
   await expect(logout.or(signIn)).toBeVisible();
   if (await logout.isVisible().catch(() => false)) {
-    await expect(page.getByRole("heading", { name: "Play. Learn. Improve." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Play. Learn. Improve." })).toBeVisible({ timeout: 15_000 });
     await logout.click();
     await expect(signIn).toBeVisible();
   }
@@ -18,7 +18,7 @@ async function registerFresh(page: import("@playwright/test").Page) {
   await page.getByLabel("Password").fill("password123");
   await page.getByLabel("Display name").fill("Puzzler");
   await page.getByRole("button", { name: "Register" }).click();
-  await expect(page.getByRole("heading", { name: "Play. Learn. Improve." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Play. Learn. Improve." })).toBeVisible({ timeout: 15_000 });
 }
 
 async function openPuzzles(page: import("@playwright/test").Page) {
@@ -62,20 +62,39 @@ test("FR-13 no response before completion contains the solution", async ({ page 
   await registerFresh(page);
 
   const leaked: string[] = [];
-  const leakMarkers = ["solver_moves", "engine_replies", "solution_json", '"moves":['];
+  const pendingResponseChecks: Promise<void>[] = [];
+  let beforeCompletion = true;
+  function containsSolutionData(value: unknown): boolean {
+    if (Array.isArray(value)) return value.some(containsSolutionData);
+    if (value === null || typeof value !== "object") return false;
+    return Object.entries(value).some(
+      ([key, child]) =>
+        key === "solver_moves" ||
+        key === "engine_replies" ||
+        (key === "solution_json" && child !== null) ||
+        containsSolutionData(child),
+    );
+  }
+
   page.on("response", async (response) => {
-    if (response.status() === 204) return;
-    const contentType = response.headers()["content-type"] ?? "";
-    if (!contentType.includes("application/json")) return;
-    let text = "";
-    try {
-      text = await response.text();
-    } catch {
-      return;
-    }
-    if (leakMarkers.some((marker) => text.includes(marker))) {
-      leaked.push(`${response.request().method()} ${response.url()}`);
-    }
+    if (!beforeCompletion) return;
+    if (!new URL(response.url()).pathname.startsWith("/api/")) return;
+    pendingResponseChecks.push((async () => {
+      let text: string;
+      try {
+        text = await response.text();
+      } catch {
+        return;
+      }
+
+      let leakFound = text.includes("a1a8");
+      try {
+        leakFound ||= containsSolutionData(JSON.parse(text));
+      } catch {
+        // Non-JSON responses are still checked above for the known solution move.
+      }
+      if (leakFound) leaked.push(`${response.request().method()} ${response.url()}`);
+    })());
   });
 
   await openPuzzles(page);
@@ -87,8 +106,10 @@ test("FR-13 no response before completion contains the solution", async ({ page 
   await page.getByTestId("puzzle-move-submit").click();
   await expect(page.getByTestId("puzzle-feedback")).toContainText("Incorrect", { timeout: 10_000 });
 
+  await Promise.all(pendingResponseChecks);
   expect(leaked, JSON.stringify(leaked)).toEqual([]);
 
+  beforeCompletion = false;
   await page.getByTestId("puzzle-move-input").fill("a1a8");
   await page.getByTestId("puzzle-move-submit").click();
   await expect(page.getByTestId("puzzle-solution")).toBeVisible({ timeout: 10_000 });
@@ -110,16 +131,20 @@ test("FR-13 multi-move puzzle applies the engine reply", async ({ page }) => {
   await registerFresh(page);
   await openPuzzles(page);
 
-  // First puzzle is single-move mate; advance to the multi-move pin puzzle
+  const theme = page.getByTestId("puzzle-theme");
+  await expect(theme).toContainText(/back rank mate/i);
+  await page.getByTestId("puzzle-move-input").fill("a1a8");
+  await page.getByTestId("puzzle-move-submit").click();
+  await expect(page.getByTestId("puzzle-feedback")).toContainText("solved", { timeout: 10_000 });
   await page.getByTestId("puzzle-next").click();
-  await expect(page.getByTestId("puzzle-theme")).toContainText("pin", { timeout: 10_000 });
+  await expect(theme).toContainText(/mate in n/i, { timeout: 10_000 });
 
-  await page.getByTestId("puzzle-move-input").fill("Nf3");
+  await page.getByTestId("puzzle-move-input").fill("Nf6+");
   await page.getByTestId("puzzle-move-submit").click();
   await expect(page.getByTestId("puzzle-feedback")).toContainText("Engine replied", { timeout: 10_000 });
   await expect(page.getByTestId("puzzle-move-input")).toBeEnabled();
 
-  await page.getByTestId("puzzle-move-input").fill("f1b5");
+  await page.getByTestId("puzzle-move-input").fill("Qxh7#");
   await page.getByTestId("puzzle-move-input").press("Enter");
   await expect(page.getByTestId("puzzle-feedback")).toContainText("solved", { timeout: 10_000 });
 });

@@ -155,6 +155,32 @@ async def test_mounted_integrations_status_envelope_retry_after_and_ownership(
     account = connected.json()
     assert account["platform"] == "chess_com"
     assert account["username"] == "contractuser"
+    account_id = account["id"]
+
+    listed = await integrations_client.get("/api/v1/integrations/accounts")
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["id"] == account_id
+    assert listed.json()["pagination"] == {"page": 1, "page_size": 20, "total": 1}
+
+    fetched = await integrations_client.get(f"/api/v1/integrations/accounts/{account_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == account_id
+
+    games = await integrations_client.get(
+        f"/api/v1/integrations/accounts/{account_id}/games"
+    )
+    assert games.status_code == 200
+    assert games.json()["items"] == []
+    assert games.json()["pagination"]["total"] == 0
+
+    sync = await integrations_client.post(
+        f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+    )
+    assert sync.status_code == 202
+    assert sync.json()["game_id"] is None
+    assert sync.json()["integration_account_id"] == account_id
+    assert sync.json()["job_type"] == "integration_sync"
+    assert sync.json()["status"] == "queued"
 
     integrations_client.cookies.clear()
     unauthenticated = await integrations_client.get("/api/v1/integrations/accounts")
@@ -187,6 +213,19 @@ async def test_mounted_integrations_status_envelope_retry_after_and_ownership(
     )
     assert cross_user.status_code == 404
     assert cross_user.json()["error"]["code"] == ErrorCodes.NOT_FOUND
+    for response in (
+        await integrations_client.get(
+            f"/api/v1/integrations/accounts/{other_account.id}/games"
+        ),
+        await integrations_client.post(
+            f"/api/v1/integrations/accounts/{other_account.id}/sync", json={}
+        ),
+        await integrations_client.delete(
+            f"/api/v1/integrations/accounts/{other_account.id}"
+        ),
+    ):
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == ErrorCodes.NOT_FOUND
 
     contract_platform_client.error = RateLimited(37)
     limited = await integrations_client.post(
@@ -196,6 +235,13 @@ async def test_mounted_integrations_status_envelope_retry_after_and_ownership(
     assert limited.status_code == 429
     assert limited.headers["Retry-After"] == "37"
     assert limited.json()["error"]["code"] == ErrorCodes.RATE_LIMITED
+
+    contract_platform_client.error = None
+    deleted = await integrations_client.delete(
+        f"/api/v1/integrations/accounts/{account_id}"
+    )
+    assert deleted.status_code == 204
+    assert deleted.content == b""
 
 
 @pytest.mark.asyncio

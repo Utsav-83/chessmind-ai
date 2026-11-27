@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_USER: chessmind
       POSTGRES_PASSWORD: chessmind
-      POSTGRES_DB: chessmind
+      POSTGRES_DB: ${DB_NAME:-chessmind}
     ports:
       - "5432:5432"
     volumes:
@@ -14,7 +14,7 @@ services:
       # runs only on first volume init.
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chessmind -d chessmind"]
+      test: ["CMD-SHELL", "pg_isready -U chessmind -d ${DB_NAME:-chessmind}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -25,7 +25,7 @@ services:
       dockerfile: Dockerfile
     container_name: chessmind-api
     environment:
-      DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@postgres:5432/chessmind
+      DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@postgres:5432/${DB_NAME:-chessmind}
       # Settings requires SECRET_KEY >= 32 chars; the old default was 28 and
       # crashed the app at import time.
       SECRET_KEY: ${SECRET_KEY:-dev-secret-change-in-production-32-chars-min}
@@ -34,6 +34,8 @@ services:
       # Overridable so e2e-real/dev-real can run the production path
       # (docs off); the lifespan refuses DEBUG=false + default SECRET_KEY.
       DEBUG: ${DEBUG:-true}
+      # Compose schemas are managed only by Alembic, never create_all on startup.
+      DEV_CREATE_SCHEMA_ON_STARTUP: "false"
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:3000","http://127.0.0.1:3000"]}'
       LOG_LEVEL: INFO
       LOG_JSON: "true"
@@ -56,7 +58,8 @@ services:
       dockerfile: Dockerfile.worker
     container_name: chessmind-worker
     environment:
-      DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@postgres:5432/chessmind
+      DB_NAME: ${DB_NAME:-chessmind}
+      DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@postgres:5432/${DB_NAME:-chessmind}
       STOCKFISH_PATH: /usr/local/bin/stockfish
       STOCKFISH_THREADS: 1
       STOCKFISH_HASH: 64

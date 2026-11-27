@@ -12,6 +12,7 @@ export default defineConfig({
   webServer: {
     command: "npm run dev",
     url: `http://127.0.0.1:${FRONTEND_PORT}`,
+    env: { PORT: String(FRONTEND_PORT) },
     // In real mode, fail fast if a foreign server is already on the port.
     // In mock mode, reuse if not in CI (original behavior).
     reuseExistingServer: IS_REAL_MODE ? false : !process.env.CI,

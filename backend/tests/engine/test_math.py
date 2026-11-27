@@ -1,21 +1,14 @@
 """Unit tests for engine math (pure functions, no I/O)."""
 
-import pytest
-
 from app.engine.math import (
-    DEFAULT_K,
-    DEFAULT_THRESHOLDS,
-    LabelThresholds,
-    win_probability_from_cp,
-    win_probability_from_mate,
-    win_probability,
-    cp_for_mover,
-    mate_for_mover,
-    ClassificationResult,
     classify_move,
     classify_move_for_mover,
-    CriticalMoment,
+    cp_for_mover,
     detect_critical_moments,
+    mate_for_mover,
+    win_probability,
+    win_probability_from_cp,
+    win_probability_from_mate,
 )
 
 
@@ -230,6 +223,26 @@ class TestDetectCriticalMoments:
         moments = detect_critical_moments(analyses)
         assert len(moments) == 1
         assert moments[0].reason == "missed_mate"
+
+    def test_FR_06_only_move_with_twenty_point_gap_is_critical(self) -> None:
+        analyses = [{
+            "ply": 4,
+            "side_to_move": "white",
+            "eval_before_cp": 0,
+            "eval_after_cp": 0,
+            "played_move": "b1c3",
+            "best_move": "e2e4",
+            "second_best_gap": 20,
+        }]
+
+        moments = detect_critical_moments(analyses)
+
+        assert len(moments) == 1
+        assert moments[0].ply == 4
+        assert moments[0].reason == "only_move"
+
+        no_second_line = {**analyses[0], "second_best_gap": None}
+        assert detect_critical_moments([no_second_line]) == []
 
     def test_adjacent_deduplication(self) -> None:
         """Two critical moments on adjacent plies -> only first kept."""

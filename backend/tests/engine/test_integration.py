@@ -84,14 +84,15 @@ class TestEngineIntegration:
 
     @pytest.mark.asyncio
     async def test_stalemate_position(self, config: EngineConfig) -> None:
-        """Test stalemate position."""
-        # 7k/5Q2/6K1/8/8/8/8/8 b - - 0 1 with Black to move and no legal moves
-        # Actually that's mate. Let's use a known stalemate:
-        board = chess.Board("7k/8/8/8/8/8/8/7K w - - 0 1")  # Not stalemate
-        # Use a simpler test - just verify it doesn't crash
+        """A terminal stalemate returns no move and a deterministic draw score."""
+        board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
+        assert board.is_stalemate()
         config.validate()
         result = await analyze_position(board, config=config, depth=10)
-        assert result.bestmove.move != ""
+        assert result.bestmove.move == ""
+        assert result.info.score_cp == 0
+        assert result.info.score_mate is None
+        assert result.engine_id_name == "terminal position (Stockfish not invoked)"
 
     @pytest.mark.asyncio
     async def test_blunder_detection_qh4(self, config: EngineConfig) -> None:

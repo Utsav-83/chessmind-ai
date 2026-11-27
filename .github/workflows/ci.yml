@@ -14,6 +14,46 @@ env:
   STOCKFISH_PATH: /usr/local/bin/stockfish
 
 jobs:
+  security-scans:
+    name: Security, dependency and secret scans
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Audit Python dependencies
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          python -m pip install -e "backend[dev]"
+          python -m pip-audit --local
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Audit npm dependencies
+        run: |
+          cd frontend
+          npm ci
+          npm audit --audit-level=high
+
+      - name: Scan repository for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   backend-lint:
     name: Backend Lint & Typecheck
     runs-on: ubuntu-latest
@@ -43,6 +83,9 @@ jobs:
   backend-test:
     name: Backend Tests
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@localhost:5432/chessmind_test
+      TEST_DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@localhost:5432/chessmind_test
     services:
       postgres:
         image: postgres:16-alpine
@@ -200,6 +243,9 @@ jobs:
   contract-test:
     name: Contract Tests
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@localhost:5432/chessmind_test
+      TEST_DATABASE_URL: postgresql+asyncpg://chessmind:chessmind@localhost:5432/chessmind_test
     services:
       postgres:
         image: postgres:16-alpine

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_current_user, get_db
 from app.models.game import Game
+from app.models.user import User
 from app.services.coach import create_coach_service
 
 router = APIRouter(prefix="/coach", tags=["coach"])
@@ -33,14 +34,14 @@ class CoachChatResponse(BaseModel):
 )
 async def coach_chat(
     request: CoachChatRequest,
-    current_user = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> CoachChatResponse:
     """Ask the game-aware AI coach."""
     # Verify game exists and belongs to user
     stmt = select(Game).where(Game.id == request.game_id, Game.user_id == current_user.id)
-    result = await db.execute(stmt)
-    game = result.scalar_one_or_none()
+    game_result = await db.execute(stmt)
+    game = game_result.scalar_one_or_none()
 
     if game is None:
         raise HTTPException(
@@ -49,15 +50,15 @@ async def coach_chat(
         )
 
     coach_service = await create_coach_service(db)
-    result = await coach_service.chat(
+    coach_result = await coach_service.chat(
         game_id=request.game_id,
         user_id=current_user.id,
         message=request.message,
     )
 
     return CoachChatResponse(
-        answer=result["answer"],
-        insufficient_evidence=result["insufficient_evidence"],
-        references=result["references"],
-        evidence_plies=result["evidence_plies"],
+        answer=coach_result["answer"],
+        insufficient_evidence=coach_result["insufficient_evidence"],
+        references=coach_result["references"],
+        evidence_plies=coach_result["evidence_plies"],
     )

@@ -183,6 +183,7 @@ def classify_move(
                 # Was getting mated, now has forced mate
                 allowed_mate = True
 
+    label: Literal["best", "good", "inaccuracy", "mistake", "blunder"]
     if played_move_is_best or loss < thresholds.best:
         label = "best"
     elif loss < thresholds.good:
@@ -250,17 +251,6 @@ def classify_move_for_mover(
     )
 
 
-def accuracy_score(classifications: list[ClassificationResult]) -> float:
-    """Average centipawn loss converted to 0-100 accuracy (D4).
-
-    Not yet implemented - placeholder for P9.5 per-player accuracy.
-    """
-    if not classifications:
-        return 100.0
-    # TODO: implement per D4 accuracy formula
-    return 100.0
-
-
 @dataclass(frozen=True)
 class CriticalMoment:
     """A critical moment in the game."""
@@ -295,7 +285,7 @@ def detect_critical_moments(
     """
     moments: list[CriticalMoment] = []
 
-    for i, a in enumerate(analyses):
+    for a in analyses:
         side = a["side_to_move"]
         cp_before = a.get("eval_before_cp")
         mate_before = a.get("eval_before_mate")
@@ -303,7 +293,6 @@ def detect_critical_moments(
         mate_after = a.get("eval_after_mate")
         played = a.get("played_move")
         best = a.get("best_move")
-        pv = a.get("pv", [])
 
         # Classify
         result = classify_move_for_mover(
@@ -331,11 +320,9 @@ def detect_critical_moments(
         elif result.label in ("mistake", "blunder") and result.loss >= 15:
             is_critical = True
             reason = "large_swing"
-        elif pv and len(pv) >= 2 and played != best:
-            # Only-move check: need MultiPV=2 to have second line
-            # For now, assume pv[0] is best, pv[1] is second-best
-            # Would need eval of second line to check 20-point gap
-            pass  # Requires MultiPV engine output
+        elif (a.get("second_best_gap") or 0) >= 20 and played != best:
+            is_critical = True
+            reason = "only_move"
 
         if is_critical:
             # Deduplicate adjacent

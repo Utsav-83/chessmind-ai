@@ -20,10 +20,7 @@ _HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 
 # Contract paths whose backend module does not exist yet (domain still mocked
 # or not started). Remove a prefix only when that domain's routes are mounted.
-PENDING_BACKEND_PREFIXES: tuple[str, ...] = (
-    "/api/v1/learning/",
-    "/api/v1/historical-games/",
-)
+PENDING_BACKEND_PREFIXES: tuple[str, ...] = ()
 
 
 def _load_contract() -> dict:
@@ -61,6 +58,19 @@ def _is_pending(path: str) -> bool:
 def _format(keys: set[tuple[str, str]], ops: dict) -> str:
     lines = [f"{m:6} {p}  op={ops[(m, p)]}" for m, p in sorted(keys)]
     return "\n".join(lines) if lines else "(none)"
+
+
+def test_no_mounted_route_is_classified_pending() -> None:
+    backend_ops = _ops(app.openapi())
+    mounted_api = {
+        key: operation_id
+        for key, operation_id in backend_ops.items()
+        if key[1].startswith("/api/v1/")
+    }
+    pending_mounted = {
+        key for key in mounted_api if _is_pending(key[1])
+    }
+    assert not pending_mounted, _format(pending_mounted, mounted_api)
 
 
 def test_route_parity_bidirectional() -> None:

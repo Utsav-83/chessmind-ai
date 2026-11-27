@@ -32,7 +32,7 @@ def spec() -> dict:
 
 def test_openapi_declares_expected_operation_count(spec: dict) -> None:
     ops = _extract_operation_ids(spec)
-    assert len(ops) == 34, f"expected 34 operationIds, found {len(ops)}: {sorted(ops)}"
+    assert len(ops) == 35, f"expected 35 operationIds, found {len(ops)}: {sorted(ops)}"
 
 
 @pytest.mark.parametrize(
@@ -52,6 +52,7 @@ def test_openapi_declares_expected_operation_count(spec: dict) -> None:
             "getGameAnalysis",
             "getIntegrationAccount",
             "getLearningProfile",
+            "getLearningProgress",
             "getMe",
             "health",
             "importHistoricalGame",

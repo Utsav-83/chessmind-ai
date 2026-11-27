@@ -11,7 +11,6 @@ from app.engine.math import (
     ClassificationResult,
     CriticalMoment,
     LabelThresholds,
-    accuracy_score,
     classify_move,
     classify_move_for_mover,
     cp_for_mover,
@@ -54,7 +53,6 @@ __all__ = [
     "ClassificationResult",
     "classify_move",
     "classify_move_for_mover",
-    "accuracy_score",
     "CriticalMoment",
     "detect_critical_moments",
 ]

@@ -1,30 +1,35 @@
 """Analysis service: orchestrates game analysis using the engine layer."""
 
-import asyncio
-import hashlib
 import uuid
-from datetime import datetime, timezone
+from dataclasses import replace
 from io import StringIO
-from typing import Literal, Optional
+from typing import Literal
 
 import chess
 import chess.pgn
-
-from sqlalchemy import select, delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from app.engine import EngineConfig, analyze_position, EngineError, EngineCrashError
+from app.engine import (
+    AnalysisResult,
+    BestMove,
+    EngineConfig,
+    EngineCrashError,
+    EngineError,
+    EngineInfo,
+    analyze_position,
+)
 from app.engine.math import (
+    DEFAULT_K,
+    DEFAULT_THRESHOLDS,
+    LabelThresholds,
     classify_move_for_mover,
     detect_critical_moments,
-    DEFAULT_THRESHOLDS,
-    DEFAULT_K,
-    LabelThresholds,
+    win_probability,
 )
 from app.models.analysis_job import AnalysisJob, JobStatus, JobType
 from app.models.game import Game
-from app.models.position_analysis import PositionAnalysis, Label
+from app.models.position_analysis import Label, PositionAnalysis
 from app.services.job_queue import JobQueue
 
 
@@ -38,6 +43,23 @@ class InvalidPGNError(AnalysisError):
     pass
 
 
+def _terminal_position_result(board: chess.Board, engine_id_name: str) -> AnalysisResult:
+    """Return a deterministic White-perspective score for a terminal board."""
+    outcome = board.outcome()
+    if outcome is None or outcome.winner is None:
+        score_cp = 0
+    else:
+        # ±10000 cp is the saturated D4 win-probability score; avoid inventing
+        # a mate distance for a game that is already over.
+        score_cp = 10_000 if outcome.winner == chess.WHITE else -10_000
+
+    return AnalysisResult(
+        info=EngineInfo(score_cp=score_cp, depth=0, nodes=0, pv=()),
+        bestmove=BestMove(move=""),
+        engine_id_name=engine_id_name,
+    )
+
+
 class AnalysisService:
     """Service for analyzing chess games."""
 
@@ -45,8 +67,8 @@ class AnalysisService:
         self,
         session: AsyncSession,
         job_queue: JobQueue,
-        engine_config: Optional[EngineConfig] = None,
-        thresholds: Optional[LabelThresholds] = None,
+        engine_config: EngineConfig | None = None,
+        thresholds: LabelThresholds | None = None,
     ) -> None:
         self.session = session
         self.job_queue = job_queue
@@ -58,9 +80,9 @@ class AnalysisService:
         game_id: uuid.UUID,
         user_id: uuid.UUID,
         *,
-        depth: Optional[int] = None,
-        multipv: Optional[int] = None,
-        plies: Optional[list[int]] = None,
+        depth: int | None = None,
+        multipv: int | None = None,
+        plies: list[int] | None = None,
     ) -> AnalysisJob:
         """Start a new analysis job for a game.
 
@@ -85,8 +107,11 @@ class AnalysisService:
         blunder_val = self.thresholds.blunder
         if blunder_val == float("inf"):
             blunder_val = 1e9
+        effective_depth = depth if depth is not None else self.engine_config.depth
+        if effective_depth is None:
+            effective_depth = 16
         settings = {
-            "depth": depth or self.engine_config.depth,
+            "depth": effective_depth,
             "multipv": multipv or self.engine_config.multipv,
             "plies": plies,
             "thresholds": {
@@ -143,7 +168,16 @@ class AnalysisService:
 
             settings = job.settings_json
             target_plies = settings.get("plies")
-            depth = settings.get("depth", self.engine_config.depth)
+            effective_depth = settings.get("depth")
+            if effective_depth is None:
+                effective_depth = self.engine_config.depth
+            if effective_depth is None:
+                effective_depth = 16
+            configured_multipv = settings.get("multipv") or self.engine_config.multipv
+            analysis_config = replace(
+                self.engine_config,
+                multipv=max(2, configured_multipv),
+            )
             board = parsed_game.board()
             moves = list(parsed_game.mainline_moves())
             boards = [board.copy()]
@@ -187,13 +221,16 @@ class AnalysisService:
 
             for i, index in enumerate(ordered_indices):
                 try:
-                    result = await analyze_position(
-                        boards[index],
-                        config=self.engine_config,
-                        depth=depth,
-                    )
+                    if boards[index].is_game_over():
+                        result = _terminal_position_result(boards[index], engine_version)
+                    else:
+                        result = await analyze_position(
+                            boards[index],
+                            config=analysis_config,
+                            depth=effective_depth,
+                        )
+                        engine_version = result.engine_id_name
                     position_results[index] = result
-                    engine_version = result.engine_id_name
 
                     # Update progress
                     progress = (i + 1) / total_positions
@@ -209,6 +246,96 @@ class AnalysisService:
                     await self.job_queue.fail_job(job_id, f"Engine error at position {index}: {e}")
                     await self.session.commit()
                     return
+
+            def build_move_analyses() -> list[dict]:
+                move_results: list[dict] = []
+                for ply in sorted(selected_plies):
+                    before = position_results[ply - 1]
+                    after = position_results[ply]
+                    move = moves[ply - 1]
+                    side: Literal["white", "black"] = (
+                        "white" if boards[ply - 1].turn == chess.WHITE else "black"
+                    )
+                    classification = classify_move_for_mover(
+                        eval_before_cp=before.info.score_cp,
+                        eval_before_mate=before.info.score_mate,
+                        eval_after_cp=after.info.score_cp,
+                        eval_after_mate=after.info.score_mate,
+                        side_to_move=side,
+                        played_move_is_best=(move.uci() == before.bestmove.move),
+                        thresholds=self.thresholds,
+                        k=DEFAULT_K,
+                    )
+                    variations = before.variations
+                    second_best = variations[1] if len(variations) > 1 else None
+                    second_best_gap = None
+                    if second_best is not None:
+                        best_wp = win_probability(
+                            before.info.score_cp,
+                            before.info.score_mate,
+                            side,
+                        )
+                        second_wp = win_probability(
+                            second_best.score_cp,
+                            second_best.score_mate,
+                            side,
+                        )
+                        second_best_gap = best_wp - second_wp
+                    move_results.append({
+                        "ply": ply,
+                        "side_to_move": side,
+                        "fen": boards[ply - 1].fen(),
+                        "played_move": move.uci(),
+                        "best_move": before.bestmove.move,
+                        "second_best_gap": second_best_gap,
+                        "pv": list(before.info.pv),
+                        "eval_before_cp": before.info.score_cp,
+                        "eval_before_mate": before.info.score_mate,
+                        "eval_after_cp": after.info.score_cp,
+                        "eval_after_mate": after.info.score_mate,
+                        "eval_loss": classification.loss,
+                        "label": classification.label,
+                        "missed_mate": classification.missed_mate,
+                        "allowed_mate": classification.allowed_mate,
+                        "depth": before.info.depth or effective_depth,
+                        "nodes": before.info.nodes or 0,
+                    })
+                return move_results
+
+            move_analyses = build_move_analyses()
+            preliminary_critical_moments = detect_critical_moments(
+                move_analyses, self.thresholds, DEFAULT_K
+            )
+
+            if preliminary_critical_moments:
+                deeper_indices = {
+                    index
+                    for moment in preliminary_critical_moments
+                    for index in (moment.ply - 1, moment.ply)
+                }
+                deeper_depth = effective_depth + 4
+                for index in sorted(deeper_indices):
+                    if boards[index].is_game_over():
+                        deeper_result = _terminal_position_result(
+                            boards[index], engine_version
+                        )
+                    else:
+                        deeper_result = await analyze_position(
+                            boards[index],
+                            config=analysis_config,
+                            depth=deeper_depth,
+                        )
+                        engine_version = deeper_result.engine_id_name
+                    position_results[index] = deeper_result
+
+                # Shared positions may affect adjacent moves too, so classify
+                # all selected plies again from the retained deeper results.
+                move_analyses = build_move_analyses()
+
+            critical_moments = detect_critical_moments(
+                move_analyses, self.thresholds, DEFAULT_K
+            )
+            critical_ply_set = {cm.ply for cm in critical_moments}
 
             analyses: list[dict] = []
             if target_plies is None:
@@ -230,53 +357,10 @@ class AnalysisService:
                     "label": "best",
                     "missed_mate": False,
                     "allowed_mate": False,
-                    "depth": initial.info.depth or depth or 1,
+                    "depth": initial.info.depth or effective_depth,
                     "nodes": initial.info.nodes or 0,
                 })
-
-            move_analyses: list[dict] = []
-            for ply in sorted(selected_plies):
-                before = position_results[ply - 1]
-                after = position_results[ply]
-                move = moves[ply - 1]
-                side: Literal["white", "black"] = (
-                    "white" if boards[ply - 1].turn == chess.WHITE else "black"
-                )
-                classification = classify_move_for_mover(
-                    eval_before_cp=before.info.score_cp,
-                    eval_before_mate=before.info.score_mate,
-                    eval_after_cp=after.info.score_cp,
-                    eval_after_mate=after.info.score_mate,
-                    side_to_move=side,
-                    played_move_is_best=(move.uci() == before.bestmove.move),
-                    thresholds=self.thresholds,
-                    k=DEFAULT_K,
-                )
-                move_analyses.append({
-                    "ply": ply,
-                    "side_to_move": side,
-                    "fen": boards[ply - 1].fen(),
-                    "played_move": move.uci(),
-                    "best_move": before.bestmove.move,
-                    "pv": list(before.info.pv),
-                    "eval_before_cp": before.info.score_cp,
-                    "eval_before_mate": before.info.score_mate,
-                    "eval_after_cp": after.info.score_cp,
-                    "eval_after_mate": after.info.score_mate,
-                    "eval_loss": classification.loss,
-                    "label": classification.label,
-                    "missed_mate": classification.missed_mate,
-                    "allowed_mate": classification.allowed_mate,
-                    "depth": before.info.depth or depth or 1,
-                    "nodes": before.info.nodes or 0,
-                })
             analyses.extend(move_analyses)
-
-            # Detect critical moments
-            critical_moments = detect_critical_moments(
-                move_analyses, self.thresholds, DEFAULT_K
-            )
-            critical_ply_set = {cm.ply for cm in critical_moments}
 
             # Store results in database - replace existing position_analyses in one transaction
             await self._store_analysis_results(game.id, analyses, critical_ply_set)
@@ -345,7 +429,7 @@ class AnalysisService:
 
 async def create_analysis_service(
     session: AsyncSession,
-    engine_config: Optional[EngineConfig] = None,
+    engine_config: EngineConfig | None = None,
 ) -> AnalysisService:
     """Factory to create AnalysisService with JobQueue."""
     job_queue = JobQueue(session)

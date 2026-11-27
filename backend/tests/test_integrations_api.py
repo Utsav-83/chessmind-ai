@@ -643,6 +643,100 @@ class TestIntegrationSyncRoute:
         assert (await db_session.execute(text("SELECT 1"))).scalar_one() == 1
 
     @pytest.mark.asyncio
+    async def test_NFR_02_mapping_failure_rolls_back_and_retry_deduplicates(
+        self,
+        integration_api: AsyncClient,
+        auth_token: str,
+        db_session: AsyncSession,
+        fake_platform_client: FakePlatformClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from app.models.game import Game
+
+        fake_platform_client.games = [_platform_game("retry-after-mapping-failure")]
+        account_json = await _connect(integration_api)
+        account_id = UUID(account_json["id"])
+        account = await db_session.get(IntegrationAccount, account_id)
+        assert account is not None
+        user_id = account.user_id
+        games_before = await db_session.scalar(
+            select(func.count(Game.id)).where(Game.user_id == user_id)
+        )
+
+        first_sync = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+        )
+        assert first_sync.status_code == 202, first_sync.text
+        original_insert = integration_service_module.pg_insert
+
+        def fail_mapping_insert(model: Any) -> Any:
+            raise DBAPIError(
+                "insert integration mapping", {}, RuntimeError("simulated mapping failure")
+            )
+
+        monkeypatch.setattr(integration_service_module, "pg_insert", fail_mapping_insert)
+        service = IntegrationService(
+            db_session,
+            client_factory=lambda _platform: cast(PlatformClient, fake_platform_client),
+        )
+        with pytest.raises(DBAPIError):
+            await service.run_sync_job(UUID(first_sync.json()["id"]))
+
+        games_after_failure = await db_session.scalar(
+            select(func.count(Game.id)).where(Game.user_id == user_id)
+        )
+        orphans = await db_session.scalar(
+            select(func.count(Game.id)).where(
+                Game.user_id == user_id,
+                Game.source_name == "chess_com:alice",
+            )
+        )
+        assert games_after_failure == games_before
+        assert orphans == 0
+
+        monkeypatch.setattr(integration_service_module, "pg_insert", original_insert)
+        retry = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+        )
+        assert retry.status_code == 202, retry.text
+        await service.run_sync_job(UUID(retry.json()["id"]))
+
+        first_success_count = await db_session.scalar(
+            select(func.count(Game.id)).where(Game.user_id == user_id)
+        )
+        mappings = (
+            await db_session.execute(
+                select(IntegrationGame).where(
+                    IntegrationGame.account_id == account_id,
+                    IntegrationGame.platform_game_id == "retry-after-mapping-failure",
+                )
+            )
+        ).scalars().all()
+        assert first_success_count == games_before + 1
+        assert len(mappings) == 1
+        assert await db_session.get(Game, mappings[0].game_id) is not None
+
+        duplicate_retry = await integration_api.post(
+            f"/api/v1/integrations/accounts/{account_id}/sync", json={}
+        )
+        assert duplicate_retry.status_code == 202, duplicate_retry.text
+        await service.run_sync_job(UUID(duplicate_retry.json()["id"]))
+
+        games_after_duplicate = await db_session.scalar(
+            select(func.count(Game.id)).where(Game.user_id == user_id)
+        )
+        mappings_after_duplicate = (
+            await db_session.execute(
+                select(IntegrationGame).where(
+                    IntegrationGame.account_id == account_id,
+                    IntegrationGame.platform_game_id == "retry-after-mapping-failure",
+                )
+            )
+        ).scalars().all()
+        assert games_after_duplicate == first_success_count
+        assert len(mappings_after_duplicate) == 1
+
+    @pytest.mark.asyncio
     async def test_unlink_with_delete_games_removes_imported_games(
         self,
         integration_api: AsyncClient,

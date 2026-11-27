@@ -11,10 +11,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.core.config import Settings
-from app.core.database import get_db
-from app.main import app
-
 
 def _require_test_database_url(database_url: str | None) -> str:
     """Require an explicit test URL whose database name ends in ``_test``."""
@@ -38,6 +34,13 @@ def _require_test_database_url(database_url: str | None) -> str:
 # Never fall back to DATABASE_URL or a built-in value: importing the test
 # configuration requires the test target to be explicit in the environment.
 TEST_DATABASE_URL = _require_test_database_url(os.environ.get("TEST_DATABASE_URL"))
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+
+# Keep these imports below the validated environment assignment: app modules
+# read the database setting and construct an engine during import.
+from app.core.config import Settings  # noqa: E402
+from app.core.database import get_db  # noqa: E402
+from app.main import app  # noqa: E402
 
 # backend/ directory (parent of tests/) - working dir for alembic subprocesses.
 BACKEND_DIR = Path(__file__).resolve().parent.parent

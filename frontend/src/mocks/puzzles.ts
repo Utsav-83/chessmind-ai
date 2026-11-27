@@ -52,6 +52,17 @@ const catalog: CatalogEntry[] = [
     { solver_moves: ["a1a8"], engine_replies: {} },
   ),
   entry(
+    "55555555-5555-4555-8555-000000000004",
+    "r1b1rqk1/pp3p1p/2n1p1pQ/3p3N/3P4/2PB4/P4PPP/R4RK1 w - - 3 18",
+    "white",
+    "mate_in_n",
+    "medium",
+    {
+      solver_moves: ["h5f6", "h6h7"],
+      engine_replies: { h5f6: "g8h8" },
+    },
+  ),
+  entry(
     "55555555-5555-4555-8555-000000000002",
     "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
     "white",
@@ -61,6 +72,7 @@ const catalog: CatalogEntry[] = [
       solver_moves: ["g1f3", "f1b5"],
       engine_replies: { g1f3: "b8c6" },
     },
+    "rejected_ambiguous",
   ),
   entry(
     "55555555-5555-4555-8555-000000000003",
@@ -225,11 +237,18 @@ export function puzzleGenerationForGame(gameId: string, userId: string): PuzzleG
   return { candidate_count: 1, jobs: [job] };
 }
 
-export function debugCatalog(): { id: string; fen: string; theme: string; verification_status: string }[] {
+export function debugCatalog(): {
+  id: string;
+  fen: string;
+  theme: string;
+  verification_status: string;
+  solution: PuzzleSolution;
+}[] {
   return catalog.map((item) => ({
     id: item.puzzle.id,
     fen: item.puzzle.fen,
     theme: item.puzzle.theme,
     verification_status: item.puzzle.verification_status,
+    solution: item.solution,
   }));
 }

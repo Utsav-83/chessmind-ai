@@ -327,6 +327,15 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/RecommendationList'}
         default: {$ref: '#/components/responses/Error'}
+  /api/v1/learning/progress:
+    get:
+      tags: [learning]
+      operationId: getLearningProgress
+      summary: "Get puzzle history, theme trends, and completed activity counts"
+      responses:
+        '200': {$ref: '#/components/responses/LearningProgress'}
+        '401': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
 
   /api/v1/integrations/accounts:
     get:
@@ -548,6 +557,9 @@ components:
     Attempt: {type: object, required: [id, puzzle_id, submitted_moves, is_correct, hints_used, attempted_at], properties: {id: {type: string, format: uuid}, puzzle_id: {type: string, format: uuid}, submitted_moves: {type: array, items: {type: string}}, is_correct: {type: boolean}, hints_used: {type: integer}, duration_ms: {type: [integer, 'null']}, attempted_at: {type: string, format: date-time}, status: {type: string, enum: [incorrect, in_progress, correct, gave_up]}, engine_reply: {type: [string, 'null']}, solution_json: {type: [object, 'null'], required: [solver_moves, engine_replies], properties: {solver_moves: {type: array, items: {type: string}}, engine_replies: {type: object, additionalProperties: {type: string}}}}}}
     Profile: {type: object, required: [theme_stats_json, confidence_json], properties: {user_id: {type: string, format: uuid}, theme_stats_json: {type: object, additionalProperties: true}, confidence_json: {type: object, additionalProperties: true}, updated_at: {type: string, format: date-time}, recommendations: {type: array, items: {type: object}}}}
     Recommendation: {type: object, required: [id, theme, reason, priority, status], properties: {id: {type: string, format: uuid}, user_id: {type: string, format: uuid}, puzzle_id: {type: [string, 'null'], format: uuid}, theme: {type: string}, reason: {type: string}, priority: {type: integer}, status: {type: string}}}
+    LearningPuzzleHistoryItem: {type: object, required: [id, puzzle_id, theme, status, is_correct, hints_used, attempted_at], properties: {id: {type: string, format: uuid}, puzzle_id: {type: string, format: uuid}, theme: {type: string}, status: {type: string, enum: [incorrect, in_progress, correct, gave_up]}, is_correct: {type: boolean}, hints_used: {type: integer, minimum: 0}, duration_ms: {type: [integer, 'null'], minimum: 0}, attempted_at: {type: string, format: date-time}}}
+    LearningThemeTrend: {type: object, required: [theme, evidence_count, weighted_evidence, confidence, meets_recommendation_threshold], properties: {theme: {type: string}, evidence_count: {type: integer, minimum: 0}, weighted_evidence: {type: number, minimum: 0}, confidence: {type: number, minimum: 0, maximum: 1}, meets_recommendation_threshold: {type: boolean}}}
+    LearningProgress: {type: object, required: [user_id, puzzle_history, theme_trends, excluded_games_without_user_color, completed_activities], properties: {user_id: {type: string, format: uuid}, puzzle_history: {type: array, items: {$ref: '#/components/schemas/LearningPuzzleHistoryItem'}}, theme_trends: {type: array, items: {$ref: '#/components/schemas/LearningThemeTrend'}}, excluded_games_without_user_color: {type: integer, minimum: 0}, completed_activities: {type: object, required: [analyzed_games, solved_puzzles, total], properties: {analyzed_games: {type: integer, minimum: 0}, solved_puzzles: {type: integer, minimum: 0}, total: {type: integer, minimum: 0}}}}}
     Candidate: {type: object, required: [id, source_name, source_ref, white, black, pgn_ref], properties: {id: {type: string, format: uuid}, source_name: {type: string}, source_ref: {type: string}, white: {type: string}, black: {type: string}, event: {type: [string, 'null']}, played_at: {type: [string, 'null'], format: date}, round: {type: [string, 'null']}, result: {type: [string, 'null']}, pgn_ref: {type: string}}}
 
     IntegrationAccount:
@@ -675,6 +687,7 @@ components:
     Attempt: {description: Puzzle attempt, content: {application/json: {schema: {$ref: '#/components/schemas/Attempt'}}}}
     Profile: {description: Learning profile, content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}}
     RecommendationList: {description: Recommendations, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Recommendation'}}}}}
+    LearningProgress: {description: User learning progress, content: {application/json: {schema: {$ref: '#/components/schemas/LearningProgress'}}}}
     IntegrationAccount: {description: Integration account, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationAccount'}}}}
     IntegrationAccountPage: {description: Integration accounts page, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationAccountPage'}}}}
     IntegrationGame: {description: Integration game, content: {application/json: {schema: {$ref: '#/components/schemas/IntegrationGame'}}}}

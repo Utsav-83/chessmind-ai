@@ -2,13 +2,13 @@
 
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import chess
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.engine.math import win_probability
+from app.engine.math import LabelThresholds, win_probability
 from app.models import Game, PositionAnalysis
 from app.services.explanation import ContextPacket, ExplanationService, ExplanationValidator
 from app.services.llm import create_llm_provider
@@ -94,8 +94,10 @@ class CoachService:
         for packet in context.packets:
             validator = ExplanationValidator(packet)
             # Validate coach output as if it were explanation
-            result = validator.validate({"engine_facts": {}, "coaching": answer_data})
-            if not result.is_valid:
+            validation_result = validator.validate(
+                {"engine_facts": {}, "coaching": answer_data}
+            )
+            if not validation_result.is_valid:
                 # Fallback to safe response
                 return {
                     "answer": "I cannot provide a reliable answer based on the available analysis.",
@@ -190,7 +192,9 @@ class CoachService:
     async def _build_packet(self, pos: PositionAnalysis) -> ContextPacket:
         """Build context packet from PositionAnalysis."""
         board = chess.Board(pos.fen)
-        side = "white" if board.turn == chess.WHITE else "black"
+        side: Literal["white", "black"] = (
+            "white" if board.turn == chess.WHITE else "black"
+        )
 
         # Win probability
         wp_before = win_probability(
@@ -219,7 +223,7 @@ class CoachService:
             nodes=pos.nodes,
             engine_name="Stockfish",
             engine_version="16.1",
-            thresholds=None,  # Not needed for coach
+            thresholds=LabelThresholds(),  # Not needed for coach
         )
 
     async def _generate_answer(self, context: CoachContext) -> dict:

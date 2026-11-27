@@ -25,6 +25,24 @@ from app.services.puzzle import is_candidate_label, primary_theme, verify_puzzle
 
 RECENT_SOLVE_DAYS = 30
 
+E2E_VERIFIED_PUZZLE_CATALOG = (
+    {
+        "id": uuid.UUID("55555555-5555-4555-8555-000000000001"),
+        "fen": "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
+        "theme": "back_rank_mate",
+        "solution_json": {"solver_moves": ["a1a8"], "engine_replies": {}},
+    },
+    {
+        "id": uuid.UUID("55555555-5555-4555-8555-000000000004"),
+        "fen": "r1b1rqk1/pp3p1p/2n1p1pQ/3p3N/3P4/2PB4/P4PPP/R4RK1 w - - 3 18",
+        "theme": "mate_in_n",
+        "solution_json": {
+            "solver_moves": ["h5f6", "h6h7"],
+            "engine_replies": {"h5f6": "g8h8"},
+        },
+    },
+)
+
 
 def _missed_mate(position: PositionAnalysis, side: SideToMove) -> bool:
     before = position.eval_before_mate
@@ -62,6 +80,61 @@ class PuzzleWorkflow:
         self.session = session
         self.engine_config = engine_config or EngineConfig.from_env()
         self.queue = JobQueue(session)
+
+    async def seed_e2e_verified_catalog(self) -> list[uuid.UUID]:
+        """Engine-verify and idempotently insert the fixed real-mode E2E puzzles."""
+        seeded_ids: list[uuid.UUID] = []
+        for seed in E2E_VERIFIED_PUZZLE_CATALOG:
+            verification = await verify_puzzle_position(seed["fen"], self.engine_config)
+            verified_solution = verification.solution_json
+            if (
+                not verification.verified
+                or verified_solution is None
+                or verified_solution != seed["solution_json"]
+                or verification.difficulty is None
+            ):
+                raise RuntimeError(
+                    f"E2E puzzle {seed['id']} did not verify with the expected solution"
+                )
+
+            existing = await self.session.get(Puzzle, seed["id"])
+            if existing is not None:
+                matches_seed = (
+                    existing.fen == seed["fen"]
+                    and existing.theme == seed["theme"]
+                    and existing.owner_user_id is None
+                    and existing.source_game_id is None
+                    and existing.source_position_id is None
+                    and existing.side_to_move == SideToMove.WHITE
+                    and existing.verification_status == VerificationStatus.VERIFIED
+                    and existing.solution_json == seed["solution_json"]
+                )
+                if not matches_seed:
+                    raise RuntimeError(f"E2E puzzle id {seed['id']} already has different data")
+                seeded_ids.append(existing.id)
+                continue
+
+            board = chess.Board(seed["fen"])
+            puzzle = Puzzle(
+                id=seed["id"],
+                source_game_id=None,
+                source_position_id=None,
+                owner_user_id=None,
+                fen=seed["fen"],
+                side_to_move=SideToMove.WHITE if board.turn == chess.WHITE else SideToMove.BLACK,
+                theme=seed["theme"],
+                difficulty=Difficulty(verification.difficulty),
+                solution_json=verified_solution,
+                verification_status=VerificationStatus.VERIFIED,
+                verification_depth=verification.depth,
+                engine_version=verification.engine_version,
+            )
+            self.session.add(puzzle)
+            await self.session.flush()
+            seeded_ids.append(puzzle.id)
+
+        await self.session.commit()
+        return seeded_ids
 
     async def enqueue_generation(
         self,
@@ -253,9 +326,68 @@ class PuzzleWorkflow:
         accepted: list[str] = []
         engine_reply: str | None = None
         status: AttemptStatus = AttemptStatus.INCORRECT
+        effective_submitted_moves = submitted_moves
+
+        if not give_up and submitted_moves:
+            previous_result = await self.session.execute(
+                select(PuzzleAttempt)
+                .where(
+                    PuzzleAttempt.puzzle_id == puzzle.id,
+                    PuzzleAttempt.user_id == user_id,
+                )
+                .order_by(PuzzleAttempt.attempted_at.desc(), PuzzleAttempt.id.desc())
+                .limit(1)
+            )
+            previous_attempt = previous_result.scalar_one_or_none()
+            if previous_attempt and previous_attempt.status == AttemptStatus.IN_PROGRESS:
+                previous_moves = previous_attempt.submitted_moves
+                if submitted_moves[: len(previous_moves)] == previous_moves:
+                    # The UI may resend the full attempt-so-far on each move.
+                    effective_submitted_moves = submitted_moves
+                elif len(previous_moves) < len(solver_moves):
+                    # API clients may submit only the newly played solver move.
+                    # Resume after replaying each accepted move and its stored
+                    # opponent reply, then append only a genuine continuation.
+                    continuation_board = chess.Board(puzzle.fen)
+                    replayed = True
+                    for index, previous_move_uci in enumerate(previous_moves):
+                        previous_move = chess.Move.from_uci(previous_move_uci)
+                        if previous_move not in continuation_board.legal_moves:
+                            replayed = False
+                            break
+                        continuation_board.push(previous_move)
+                        if index + 1 < len(solver_moves):
+                            reply_uci = engine_replies.get(previous_move_uci)
+                            if not reply_uci:
+                                replayed = False
+                                break
+                            reply_move = chess.Move.from_uci(reply_uci)
+                            if reply_move not in continuation_board.legal_moves:
+                                replayed = False
+                                break
+                            continuation_board.push(reply_move)
+
+                    if replayed:
+                        next_move_text = submitted_moves[0]
+                        try:
+                            next_move = chess.Move.from_uci(next_move_text)
+                            next_move_is_legal = next_move in continuation_board.legal_moves
+                        except ValueError:
+                            try:
+                                next_move = continuation_board.parse_san(next_move_text)
+                                next_move_is_legal = True
+                            except ValueError:
+                                next_move_is_legal = False
+                        next_solver_index = len(previous_moves)
+                        if (
+                            next_move_is_legal
+                            and next_solver_index < len(solver_moves)
+                            and next_move.uci() == solver_moves[next_solver_index]
+                        ):
+                            effective_submitted_moves = [*previous_moves, *submitted_moves]
 
         if not give_up:
-            for index, submitted in enumerate(submitted_moves):
+            for index, submitted in enumerate(effective_submitted_moves):
                 try:
                     parsed = chess.Move.from_uci(submitted)
                     canonical = parsed.uci()
@@ -311,7 +443,11 @@ class PuzzleWorkflow:
         attempt = PuzzleAttempt(
             puzzle_id=puzzle.id,
             user_id=user_id,
-            submitted_moves=accepted if status == AttemptStatus.IN_PROGRESS else submitted_moves,
+            submitted_moves=(
+                accepted
+                if status == AttemptStatus.IN_PROGRESS
+                else effective_submitted_moves
+            ),
             is_correct=status == AttemptStatus.CORRECT,
             hints_used=hints_used,
             duration_ms=duration_ms,

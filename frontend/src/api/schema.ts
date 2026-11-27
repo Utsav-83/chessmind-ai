@@ -454,6 +454,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get puzzle history, theme trends, and completed activity counts */
+        get: operations["getLearningProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/accounts": {
         parameters: {
             query?: never;
@@ -824,6 +841,39 @@ export interface components {
             priority: number;
             status: string;
         };
+        LearningPuzzleHistoryItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            puzzle_id: string;
+            theme: string;
+            /** @enum {string} */
+            status: "incorrect" | "in_progress" | "correct" | "gave_up";
+            is_correct: boolean;
+            hints_used: number;
+            duration_ms?: number | null;
+            /** Format: date-time */
+            attempted_at: string;
+        };
+        LearningThemeTrend: {
+            theme: string;
+            evidence_count: number;
+            weighted_evidence: number;
+            confidence: number;
+            meets_recommendation_threshold: boolean;
+        };
+        LearningProgress: {
+            /** Format: uuid */
+            user_id: string;
+            puzzle_history: components["schemas"]["LearningPuzzleHistoryItem"][];
+            theme_trends: components["schemas"]["LearningThemeTrend"][];
+            excluded_games_without_user_color: number;
+            completed_activities: {
+                analyzed_games: number;
+                solved_puzzles: number;
+                total: number;
+            };
+        };
         Candidate: {
             /** Format: uuid */
             id: string;
@@ -1096,6 +1146,15 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Recommendation"][];
+            };
+        };
+        /** @description User learning progress */
+        LearningProgress: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["LearningProgress"];
             };
         };
         /** @description Integration account */
@@ -1767,6 +1826,20 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["RecommendationList"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLearningProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["LearningProgress"];
+            401: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

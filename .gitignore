@@ -14,3 +14,7 @@ tools/
 .env.real
 .wt/
 *.egg-info/
+backend-run.txt
+frontend/e2e-mock-run.txt
+frontend/test-results/
+frontend/playwright-report/

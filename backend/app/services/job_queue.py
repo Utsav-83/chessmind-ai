@@ -96,6 +96,10 @@ class JobQueue:
         job.settings_json = settings
 
         await self.session.flush()
+        # Persist the reservation before returning. If the caller closes this
+        # session without committing, the transaction rollback would restore
+        # QUEUED and let another worker claim the same job ID.
+        await self.session.commit()
         return job
 
     async def update_heartbeat(self, job_id: uuid.UUID) -> bool:
