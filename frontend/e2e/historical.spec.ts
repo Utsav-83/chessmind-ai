@@ -13,8 +13,8 @@ async function registerFresh(page: import("@playwright/test").Page) {
   }
   await page.getByRole("link", { name: "Create one" }).click();
   await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
-  const stamp = Date.now();
-  await page.getByLabel("Email").fill(`historical-${stamp}@example.com`);
+  const unique = `${Date.now()}-${test.info().workerIndex}-${Math.random().toString(36).slice(2, 8)}`;
+  await page.getByLabel("Email").fill(`historical-${unique}@example.com`);
   await page.getByLabel("Password").fill("password123");
   await page.getByLabel("Display name").fill("Historian");
   await page.getByRole("button", { name: "Register" }).click();

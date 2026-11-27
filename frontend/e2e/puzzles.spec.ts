@@ -13,8 +13,8 @@ async function registerFresh(page: import("@playwright/test").Page) {
   }
   await page.getByRole("link", { name: "Create one" }).click();
   await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
-  const stamp = Date.now();
-  await page.getByLabel("Email").fill(`puzzler-${stamp}@example.com`);
+  const unique = `${Date.now()}-${test.info().workerIndex}-${Math.random().toString(36).slice(2, 8)}`;
+  await page.getByLabel("Email").fill(`puzzler-${unique}@example.com`);
   await page.getByLabel("Password").fill("password123");
   await page.getByLabel("Display name").fill("Puzzler");
   await page.getByRole("button", { name: "Register" }).click();
@@ -25,14 +25,22 @@ async function openPuzzles(page: import("@playwright/test").Page) {
   await page.getByRole("link", { name: "Puzzles", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Puzzles", level: 1 })).toBeVisible();
   await expect(page.getByTestId("puzzle-objective")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("puzzle-theme")).toContainText(/back rank mate/i, { timeout: 15_000 });
 }
 
 test("FR-13 wrong move gives feedback and records an incorrect attempt", async ({ page }) => {
   await registerFresh(page);
   await openPuzzles(page);
 
-  await page.getByTestId("puzzle-move-input").fill("a1a7");
-  await page.getByTestId("puzzle-move-submit").click();
+  const objective = page.getByTestId("puzzle-objective");
+  const moveInput = page.getByTestId("puzzle-move-input");
+  const submitButton = page.getByTestId("puzzle-move-submit");
+  await expect(objective).toBeVisible();
+  await expect(moveInput).toBeEnabled();
+  await moveInput.fill("a1a7");
+  await expect(moveInput).toHaveValue("a1a7");
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
 
   await expect(page.getByTestId("puzzle-feedback")).toContainText("Incorrect", { timeout: 10_000 });
   await expect(page.getByTestId("puzzle-attempt")).toBeVisible();
@@ -45,7 +53,12 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
   await registerFresh(page);
   await openPuzzles(page);
 
-  await page.getByTestId("puzzle-hint").click();
+  const [res] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("hint")),
+    page.getByTestId("puzzle-hint").click(),
+  ]);
+  console.log("First puzzle hint response", res.status(), await res.text());
+  expect(res.ok()).toBeTruthy();
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("Theme:");
   await page.getByTestId("puzzle-hint").click();
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("from-square");
