@@ -15,54 +15,88 @@ The labels below refer to the data source for the interaction being shown. Histo
 
 Use a disposable database whose name ends in `_scratch`. Never use the real `chessmind` database for this demo. The seed script refuses any database name that does not end in `_scratch` or `_test`.
 
-In PowerShell, from the repository root:
+### One-command database reset (recommended)
+
+```powershell
+.\scripts\reset-demo.ps1
+```
+
+This script:
+1. Refuses to run unless the target database is exactly `chessmind_demo_scratch`.
+2. Ensures the `chessmind-postgres` container is running and healthy.
+3. **Backs up the database first** to `F:\Utsav\backups\chessmind_demo_scratch_<timestamp>.dump` (use `-SkipBackup` to skip).
+4. Stops `chessmind-api` and `chessmind-worker`.
+5. Prompts for `RESET` confirmation (safety guard).
+6. Terminates connections, drops and recreates `chessmind_demo_scratch` WITH (FORCE) via **three separate** `docker exec ... psql` calls.
+7. Runs `alembic upgrade head` from the host (`backend/`) with `DATABASE_URL` pointing to the demo database.
+8. Runs `scripts/seed.py` to create `demo@example.com` / `ChessDemo2026!` with the two demo games (Scholar's mate and Fool's mate).
+9. Starts `chessmind-api` and waits for `/docs` endpoint.
+10. Starts `chessmind-worker`, waits for `/docs` again, then verifies with retries (login up to 5×, 3 s apart).
+11. Verifies via API: logs in with session cookie, GET `/api/v1/games` (no trailing slash), confirms ≥2 games.
+12. Prints the demo URL (`http://127.0.0.1:3000`) and a reminder that the frontend needs its own window.
+
+**On failure before seed completes:** the script restarts API and worker, prints the backup file path, and shows restore commands.  
+**On failure after seed completes:** prints "Reset completed, but verification failed: <error>. Check the API manually" and leaves containers running.
+
+**Options:**
+- `-DemoPassword "YourPassword"` — set a custom demo password (default: `ChessDemo2026!`)
+- `-SkipSeed` — skip the seeding step
+- `-SkipBackup` — skip the automatic backup step
+- `-SkipConfirm` — **automation only** — skip the RESET confirmation prompt
+- `-WhatIf` — print every command without executing
+
+### Manual steps (if not using the reset script)
+
+Create the environment variables in PowerShell:
 
 ```powershell
 $env:DB_NAME = "chessmind_demo_scratch"
 $env:DATABASE_URL = "postgresql+asyncpg://chessmind:chessmind@127.0.0.1:5432/$env:DB_NAME"
-$env:DEMO_EMAIL = "demo@chessmind.local"
-$env:DEMO_PASSWORD = "<choose a private password of at least 8 characters>"
+$env:DEMO_EMAIL = "demo@example.com"
+$env:DEMO_PASSWORD = "ChessDemo2026!"
 ```
 
-Create `chessmind_demo_scratch` from a connection to the PostgreSQL maintenance database if it does not already exist. Do not drop or reset any database or Docker volume. Confirm the selected database before continuing:
+Start Postgres and wait for health:
 
 ```powershell
-psql "postgresql://chessmind:chessmind@127.0.0.1:5432/$env:DB_NAME" -Atc "select current_database()"
+docker compose -f infra/docker-compose.yml up -d postgres
+# wait until `docker inspect --format='{{.State.Health.Status}}' chessmind-postgres` returns "healthy"
 ```
 
-The output must be `chessmind_demo_scratch`. Start PostgreSQL, wait until it is healthy, apply migrations, and seed the two demo games. Run the migration command from `backend/`; the seed command runs from the repository root:
+Apply migrations and seed:
 
 ```powershell
 docker compose -f infra/docker-compose.yml up -d postgres
 Push-Location backend
+$env:DATABASE_URL = "postgresql+asyncpg://chessmind:chessmind@127.0.0.1:5432/chessmind_demo_scratch"
 python -m alembic upgrade head
 Pop-Location
 python scripts/seed.py
 ```
 
-The seed script creates or reuses the demo user, imports the Scholar's mate and Fool's mate PGNs from `backend/tests/fixtures/`, and queues analysis jobs when needed. It never prints the password. It does not seed puzzles, learning statistics, or historical search results.
-
-Start the API and worker only after migrations have completed:
+Start API and worker:
 
 ```powershell
 docker compose -f infra/docker-compose.yml up -d api worker
 ```
 
-For the frontend, copy the non-secret frontend values from `.env.real` into `frontend/.env.local`; do not source its backend database settings into Docker Compose. Confirm these frontend values:
+## Frontend
+
+Copy the non-secret frontend values from `.env.real` into `frontend/.env.local`; do not source backend database settings into Docker Compose. Confirm these frontend values:
 
 ```dotenv
 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 NEXT_PUBLIC_MOCK_DOMAINS=analysis,explanations,coach,puzzles,learning,historical
 ```
 
-Start the frontend from `frontend/` with `npm run dev`, open `http://localhost:3000`, and sign in using `DEMO_EMAIL` and the password chosen above. For the puzzle sequence below, use a fresh frontend process so the mock puzzle sequence starts with the back-rank fixture. No browser test or database seed was run to prepare this guide.
+Start the frontend from `frontend/` with `npm run dev` **in its own window**. Do **not** run `npm run build` while the dev server is running. Open `http://127.0.0.1:3000` and sign in using `demo@example.com` and the password `ChessDemo2026!`. For the puzzle sequence below, use a fresh frontend process so the mock puzzle sequence starts with the back-rank fixture.
 
 ## Timed demo script
 
 ### 0:00–0:40 — Sign in (**REAL BACKEND**)
 
-1. Open `http://localhost:3000`.
-2. On **Sign in**, enter the demo email and password.
+1. Open `http://127.0.0.1:3000`.
+2. On **Sign in**, enter the demo email (`demo@example.com`) and password (`ChessDemo2026!`).
 3. Click **Continue**.
 4. Point out the amber banner and read its listed mock domains aloud. Explain that the banner identifies where the rest of the demo uses fixtures.
 
@@ -118,10 +152,10 @@ These puzzle fixtures are served by the puzzle mock catalog; `scripts/seed.py` d
 1. Click the **ChessMind AI** brand at the top to return to the Dashboard.
 2. In **Historical search**, fill **White player** with `Kenji Tanaka`.
 3. Fill **Black player** with `Sofia Andersson`.
-4. Click **Search**.
-5. Show the unique candidate **Kenji Tanaka vs Sofia Andersson · Riverside Rapid · 2026-02-14 · 1-0**. The search result is mock data.
-6. Click **Import game**, then click **Open replay**.
-7. Explain that the candidate is synthetic mock data; importing it sends a generated, short PGN to the real games backend. It is not an import of an original historical archive PGN.
+3. Click **Search**.
+4. Show the unique candidate **Kenji Tanaka vs Sofia Andersson · Riverside Rapid · 2026-02-14 · 1-0**. The search result is mock data.
+4. Click **Import game**, then click **Open replay**.
+5. Explain that the candidate is synthetic mock data; importing it sends a generated, short PGN to the real games backend. It is not an import of an original historical archive PGN.
 
 ### 7:35–8:00 — Close
 
@@ -137,4 +171,3 @@ These puzzle fixtures are served by the puzzle mock catalog; `scripts/seed.py` d
 - Historical candidates are synthetic; importing one creates a simplified PGN, not the source archive game.
 - Integrations have no page in the current navigation.
 - This demo does not verify real Stockfish analysis in the UI, real historical-source retrieval, or learning recommendations derived from the seeded games.
-
