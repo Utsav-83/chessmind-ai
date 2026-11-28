@@ -2,9 +2,11 @@
 
 import asyncio
 import signal
+import time
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -12,7 +14,8 @@ from app.core.config import get_settings
 from app.core.database import async_session_maker
 from app.core.logging import get_logger, setup_logging
 from app.integrations.service import IntegrationService
-from app.models.analysis_job import JobType
+from app.models.analysis_job import JobStatus, JobType
+from app.models.position_analysis import PositionAnalysis
 from app.models.worker_heartbeat import WorkerHeartbeat
 from app.services.analysis import create_analysis_service
 from app.services.explanation import create_explanation_service
@@ -97,6 +100,7 @@ class Worker:
                 game_id=str(job.game_id),
                 job_type=job.job_type.value,
             )
+            started = time.perf_counter()
 
             # Process the job based on type
             try:
@@ -122,16 +126,46 @@ class Worker:
                 else:
                     raise ValueError(f"Unknown job type: {job.job_type.value}")
             except Exception as e:
+                error = str(e)
+                await job_queue.fail_job(job.id, error, retryable=False)
                 logger.error(
-                    "job_processing_failed",
+                    "job_failed",
                     worker_id=self.worker_id,
                     job_id=str(job.id),
-                    error=str(e),
+                    game_id=str(job.game_id) if job.game_id else None,
+                    job_type=job.job_type.value,
+                    error=error,
+                    duration_ms=int((time.perf_counter() - started) * 1000),
                 )
-                if job.job_type == JobType.INTEGRATION_SYNC:
-                    await job_queue.fail_job(job.id, str(e), retryable=False)
-                # Other job services mark their own failures; integration jobs
-                # are also failed here for errors before account loading.
+            else:
+                await session.refresh(job)
+                duration_ms = int((time.perf_counter() - started) * 1000)
+                if job.status == JobStatus.FAILED:
+                    logger.error(
+                        "job_failed",
+                        worker_id=self.worker_id,
+                        job_id=str(job.id),
+                        game_id=str(job.game_id) if job.game_id else None,
+                        job_type=job.job_type.value,
+                        error=job.error or "Job failed",
+                        duration_ms=duration_ms,
+                    )
+                elif job.status == JobStatus.COMPLETED:
+                    count_result = await session.execute(
+                        select(func.count(PositionAnalysis.id)).where(
+                            PositionAnalysis.game_id == job.game_id
+                        )
+                    ) if job.game_id and job.job_type == JobType.ANALYSIS else None
+                    positions_analyzed = count_result.scalar_one() if count_result else 0
+                    logger.info(
+                        "job_completed",
+                        worker_id=self.worker_id,
+                        job_id=str(job.id),
+                        game_id=str(job.game_id) if job.game_id else None,
+                        job_type=job.job_type.value,
+                        duration_ms=duration_ms,
+                        positions_analyzed=positions_analyzed,
+                    )
             finally:
                 await session.commit()
 
