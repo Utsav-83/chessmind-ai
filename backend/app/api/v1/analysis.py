@@ -1,9 +1,10 @@
 """Analysis API routes."""
 
 import uuid
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_serializer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,16 +26,37 @@ class StartAnalysisRequest(BaseModel):
     plies: list[int] | None = Field(default=None)
 
 
+class EvaluationResponse(BaseModel):
+    """Contract ``Evaluation``: a White-perspective centipawn or mate score."""
+
+    perspective: Literal["white"] = "white"
+    cp: int | None = None
+    mate_in: int | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize_single_score(self, handler: Any) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.cp is None:
+            data.pop("cp", None)
+        if self.mate_in is None:
+            data.pop("mate_in", None)
+        return data
+
+
+def build_evaluation(cp: int | None, mate_in: int | None) -> EvaluationResponse:
+    if mate_in is not None:
+        return EvaluationResponse(mate_in=mate_in)
+    return EvaluationResponse(cp=cp if cp is not None else 0)
+
+
 class PositionResponse(BaseModel):
     id: uuid.UUID
     game_id: uuid.UUID
     ply: int
     fen: str
     played_move: str | None = None
-    eval_before_cp: int | None = None
-    eval_before_mate: int | None = None
-    eval_after_cp: int | None = None
-    eval_after_mate: int | None = None
+    eval_before: EvaluationResponse
+    eval_after: EvaluationResponse
     eval_loss: float | None = None
     best_move: str | None = None
     pv: list[str]
@@ -42,6 +64,13 @@ class PositionResponse(BaseModel):
     nodes: int
     label: str
     is_critical: bool
+
+    @field_validator("eval_loss", mode="before")
+    @classmethod
+    def _clamp_eval_loss(cls, value: Any) -> float | None:
+        if value is None:
+            return None
+        return max(float(value), 0.0)
 
 
 @router.post(
@@ -216,10 +245,8 @@ async def get_game_analysis(
             ply=p.ply,
             fen=p.fen,
             played_move=p.played_move,
-            eval_before_cp=p.eval_before_cp,
-            eval_before_mate=p.eval_before_mate,
-            eval_after_cp=p.eval_after_cp,
-            eval_after_mate=p.eval_after_mate,
+            eval_before=build_evaluation(p.eval_before_cp, p.eval_before_mate),
+            eval_after=build_evaluation(p.eval_after_cp, p.eval_after_mate),
             eval_loss=p.eval_loss,
             best_move=p.best_move,
             pv=p.pv,
