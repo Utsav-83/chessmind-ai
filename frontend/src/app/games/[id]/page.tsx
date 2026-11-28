@@ -247,7 +247,6 @@ export default function GameDetailPage() {
         <div className="w-full md:w-1/2 relative">
           <EvalBar
             selectedPosition={selectedPosition}
-            visible={reportReady}
             onArrowClick={() => {}}
           />
           <div data-testid="board-fen" data-fen={fen} className="sr-only">{fen}</div>

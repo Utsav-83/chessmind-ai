@@ -201,7 +201,7 @@ export function findPuzzle(id: string): CatalogEntry | null {
   return catalog.find((item) => item.puzzle.id === id) ?? null;
 }
 
-export function puzzleHint(puzzleId: string): { hint: string; hints_used: number; hint_level: "theme" | "from_square" } | null {
+export function puzzleHint(puzzleId: string): { hint: string; hints_used: number; hint_level: "theme" | "from_square" | "move" } | null {
   const found = findPuzzle(puzzleId);
   if (!found || found.puzzle.verification_status !== "verified") return null;
   const used = hintCounts.get(puzzleId) ?? 0;
@@ -211,7 +211,10 @@ export function puzzleHint(puzzleId: string): { hint: string; hints_used: number
   if (used === 0) {
     return { hint: `Theme: ${found.puzzle.theme.replaceAll("_", " ")}`, hints_used, hint_level: "theme" };
   }
-  return { hint: `First move from-square: ${first.slice(0, 2)}`, hints_used, hint_level: "from_square" };
+  if (used === 1) {
+    return { hint: `First move from-square: ${first.slice(0, 2)}`, hints_used, hint_level: "from_square" };
+  }
+  return { hint: `First move: ${first}`, hints_used, hint_level: "move" };
 }
 
 export function hintsUsed(puzzleId: string): number {
@@ -282,6 +285,7 @@ export function isLegalPuzzleSubmission(puzzleId: string, submittedMoves: string
   if (!found || found.puzzle.verification_status !== "verified") return true;
   const board = new Chess(found.puzzle.fen);
   const line = found.solution.solver_moves;
+  const engineReplies = found.solution.engine_replies;
   for (let index = 0; index < submittedMoves.length; index += 1) {
     const raw = submittedMoves[index];
     let move;
@@ -294,15 +298,16 @@ export function isLegalPuzzleSubmission(puzzleId: string, submittedMoves: string
     }
     if (!move) return false;
     const canonical = `${move.from}${move.to}${move.promotion ?? ""}`;
-    if (index >= line.length || canonical !== line[index]) return true;
-    if (index + 1 < line.length) {
-      const reply = found.solution.engine_replies[canonical];
-      if (!reply) return false;
-      try {
-        const response = board.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply.slice(4) || undefined });
-        if (!response) return false;
-      } catch {
-        return false;
+    // Apply engine reply if this solver move has one and there are more solver moves
+    if (index < line.length - 1) {
+      const reply = engineReplies[canonical];
+      if (reply) {
+        try {
+          const response = board.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply.slice(4) || undefined });
+          if (!response) return false;
+        } catch {
+          return false;
+        }
       }
     }
   }

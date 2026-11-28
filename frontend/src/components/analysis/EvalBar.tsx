@@ -31,13 +31,46 @@ interface EvalBarProps {
   /** The currently selected position analysis, or undefined if none. */
   selectedPosition: PositionAnalysis | undefined;
   /** Whether the bar should be shown (e.g., when analysis is ready). */
-  visible: boolean;
+  visible?: boolean;
   /** Callback when the user clicks the best-move arrow (optional, for external handling). */
   onArrowClick?: () => void;
 }
 
-export function EvalBar({ selectedPosition, visible, onArrowClick }: EvalBarProps) {
-  if (!visible || !selectedPosition) return null;
+export function EvalBar({ selectedPosition, visible = true, onArrowClick }: EvalBarProps) {
+  if (!visible) return null;
+
+  // No analysis data available - show neutral bar with message
+  if (!selectedPosition) {
+    const ariaLabel = "Analysis not available for this position";
+    return (
+      <div className="relative" style={{ width: "2.5rem" }}>
+        <div
+          className="eval-bar absolute top-0 bottom-0 left-0 w-8 flex flex-col items-center justify-between p-2"
+          role="img"
+          aria-label={ariaLabel}
+          style={{ left: "-2.5rem" }}
+          data-testid="eval-bar"
+        >
+          <div className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider text-center" data-testid="eval-bar-label">
+            {"N/A"}
+          </div>
+          <div className="flex-1 w-full relative flex-col-reverse flex" data-testid="eval-bar-fill">
+            <div
+              className="h-full bg-slate-300 min-h-[1px]"
+              style={{ height: "50%" }}
+              data-testid="eval-bar-white"
+            />
+            <div
+              className="h-full bg-slate-300 min-h-[1px]"
+              style={{ height: "50%" }}
+              data-testid="eval-bar-black"
+            />
+          </div>
+        </div>
+        <p className="sr-only" data-testid="eval-bar-message">{ariaLabel}</p>
+      </div>
+    );
+  }
 
   const evalAfter = selectedPosition.eval_after;
   const wp = Math.round(winProbability(evalAfter));

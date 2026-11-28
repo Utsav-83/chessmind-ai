@@ -108,4 +108,21 @@ test.describe("EvalBar", () => {
       await expect(page.locator('[data-testid="eval-bar-arrow"]')).toBeVisible({ timeout: 15_000 });
     }
   });
+
+  test("eval bar shows 'Analysis not available' when no analysis data", async ({ page }) => {
+    await registerFresh(page);
+    await uploadPgn(page, "1. e4 e5 1-0", "no-analysis.pgn");
+    await page.getByTestId("upload-success").getByRole("link", { name: "Open replay" }).click({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: /vs/ })).toBeVisible({ timeout: 15_000 });
+
+    // Do NOT start analysis - verify the neutral bar is shown
+    await expect(page.locator('[data-testid="eval-bar"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-testid="eval-bar-label"]')).toContainText("N/A", { timeout: 15_000 });
+    await expect(page.locator('[data-testid="eval-bar-white"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-testid="eval-bar-black"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-testid="eval-bar"]')).toHaveAttribute("aria-label", "Analysis not available for this position", { timeout: 15_000 });
+
+    // Arrow should NOT be visible when there's no analysis
+    await expect(page.locator('[data-testid="eval-bar-arrow"]')).toHaveCount(0);
+  });
 });

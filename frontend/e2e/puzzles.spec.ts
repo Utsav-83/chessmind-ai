@@ -53,21 +53,25 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
   await registerFresh(page);
   await openPuzzles(page);
 
-  const [res] = await Promise.all([
+  const [res1] = await Promise.all([
     page.waitForResponse((response) => response.url().includes("hint")),
     page.getByTestId("puzzle-hint").click(),
   ]);
-  console.log("First puzzle hint response", res.status(), await res.text());
-  expect(res.ok()).toBeTruthy();
+  console.log("First puzzle hint response", res1.status(), await res1.text());
+  expect(res1.ok()).toBeTruthy();
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("Theme:");
+
   await page.getByTestId("puzzle-hint").click();
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("from-square");
+
+  await page.getByTestId("puzzle-hint").click();
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("a1a8");
 
   await page.getByTestId("puzzle-move-input").fill("a1a8");
   await page.getByTestId("puzzle-move-submit").click();
 
   await expect(page.getByTestId("puzzle-feedback")).toContainText("solved", { timeout: 10_000 });
-  await expect(page.getByTestId("puzzle-hints-used")).toHaveText("2");
+  await expect(page.getByTestId("puzzle-hints-used")).toHaveText("3");
   await expect(page.getByTestId("puzzle-solution")).toContainText("a1a8");
 });
 
