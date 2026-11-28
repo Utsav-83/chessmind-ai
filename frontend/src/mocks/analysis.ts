@@ -294,7 +294,22 @@ export function positionsForGame(game: Game): PositionAnalysis[] {
   if (moves.length === 0) return [];
   const sans = moves.map((move) => move.san);
   if (sans.join(",") === "f3,e5,g4,Qh4#") return handWrittenFoolMate(game, moves);
+  if (sans.join(",") === "e4,e5,Qh5,Nc6,Bc4,Nf6,Qxf7#") return handWrittenScholarsMate(game, moves);
   const handWritten = handWrittenOpening(game, moves, sans);
   if (handWritten.length > 0) return handWritten;
   return deterministicPositions(game, moves);
+}
+
+function handWrittenScholarsMate(game: Game, moves: ReturnType<typeof extractMoves>): PositionAnalysis[] {
+  const byPly = new Map(moves.map((move) => [move.ply, move]));
+  const results: PositionAnalysis[] = [
+    position(game, 1, byPly.get(1)?.fen_after ?? moves[0].fen_after, "e4", byPly.get(1)?.uci ?? null, 0, 25, 2, "g1f3", ["e5", "Nc6"], "best", false),
+    position(game, 2, byPly.get(2)?.fen_after ?? moves[1].fen_after, "e5", byPly.get(2)?.uci ?? null, 25, 20, 2, "g8f6", ["Nc3", "Nf6"], "good", false),
+    position(game, 3, byPly.get(3)?.fen_after ?? moves[2].fen_after, "Qh5", byPly.get(3)?.uci ?? null, 20, 30, 2, "g1f3", ["Nc6", "Nf6"], "best", false),
+    position(game, 4, byPly.get(4)?.fen_after ?? moves[3].fen_after, "Nc6", byPly.get(4)?.uci ?? null, 30, 25, 2, "f1c4", ["Nf6", "Bc4"], "good", false),
+    position(game, 5, byPly.get(5)?.fen_after ?? moves[4].fen_after, "Bc4", byPly.get(5)?.uci ?? null, 25, 35, 2, "f1c4", ["Nf6", "Bc4"], "best", false),
+    position(game, 6, byPly.get(6)?.fen_after ?? moves[5].fen_after, "Nf6", byPly.get(6)?.uci ?? null, 35, 9001, 42, "g1f3", ["Qxf7#"], "blunder", true),
+    position(game, 7, byPly.get(7)?.fen_after ?? moves[6].fen_after, "Qxf7#", byPly.get(7)?.uci ?? null, 9001, 9001, 0, "h5f7", ["Qxf7#"], "best", false),
+  ];
+  return [initialPosition(game, moves), ...results.filter((item) => moves.some((move) => move.ply === item.ply))];
 }

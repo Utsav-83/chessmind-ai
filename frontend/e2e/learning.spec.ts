@@ -121,6 +121,29 @@ test("FR-15 learning view: recommendation priority and reason displayed", async 
   await expect(page.getByText(/You missed \d+ hanging pieces/)).toBeVisible();
 });
 
+test("FR-15 mock recommendation shows a practice plan before opening its themed puzzle", async ({ page }) => {
+  await registerFresh(page);
+  await navigateToLearning(page);
+
+  await page.getByTestId("rec-r1111111-1111-4111-8111-111111111111").click();
+  const plan = page.getByTestId("practice-plan");
+  await expect(plan.getByRole("heading", { name: "Practice plan" })).toBeVisible();
+  await expect(plan.getByRole("heading", { name: "Hanging Piece" })).toBeVisible();
+  await expect(plan.getByRole("heading", { name: "What to look for" })).toBeVisible();
+  await expect(plan).toContainText("Before each move, list your unprotected pieces and the opponent's");
+  await expect(plan.getByRole("heading", { name: "From your games" })).toBeVisible();
+  await expect(plan).toContainText("4 positions");
+  await expect(plan).toContainText("Last seen: 2026-10-15");
+
+  await plan.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByTestId("recommendations-list")).toBeVisible();
+  await page.getByTestId("rec-r1111111-1111-4111-8111-111111111111").click();
+  await page.getByRole("button", { name: "Start puzzles" }).click();
+
+  await expect(page).toHaveURL(/\/puzzles\?theme=hanging_piece$/);
+  await expect(page.getByTestId("puzzle-theme")).toContainText(/hanging piece/i, { timeout: 15_000 });
+});
+
 test("FR-16 learning view: theme accuracy bars render", async ({ page }) => {
   await registerFresh(page);
   await navigateToLearning(page);

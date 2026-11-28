@@ -4,6 +4,7 @@ import { Chess, type Move, type Square } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { mockedDomains } from "../../mocks/config";
 
 type Puzzle = components["schemas"]["Puzzle"];
 type Attempt = components["schemas"]["Attempt"];
@@ -43,9 +44,10 @@ export function PuzzlesPage() {
     return fen.split(" ")[1] === "b" ? "black" : "white";
   }, [fen]);
 
-  const loadPuzzle = useCallback(async () => {
+  const loadPuzzle = useCallback(async (theme?: string) => {
     try {
-      const next = await api<Puzzle>("/api/v1/puzzles/next");
+      const themeQuery = theme && mockedDomains.includes("puzzles") ? `?theme=${encodeURIComponent(theme)}` : "";
+      const next = await api<Puzzle>(`/api/v1/puzzles/next${themeQuery}`);
       setPuzzle(next);
       setFen(next.fen);
       setPhase("playing");
@@ -75,7 +77,10 @@ export function PuzzlesPage() {
   useEffect(() => {
     if (initialLoad.current) return;
     initialLoad.current = true;
-    void loadPuzzle();
+    const theme = mockedDomains.includes("puzzles")
+      ? new URLSearchParams(window.location.search).get("theme") ?? undefined
+      : undefined;
+    void loadPuzzle(theme);
   }, [loadPuzzle]);
 
   useEffect(() => {

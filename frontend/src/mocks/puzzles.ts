@@ -14,6 +14,14 @@ export type PuzzleSolution = {
 type CatalogEntry = {
   puzzle: Puzzle;
   solution: PuzzleSolution;
+  expectedOutcome?:
+    | { kind: "mate" }
+    | { kind: "material"; winner: "white" | "black"; minimumGain: number };
+};
+
+type CatalogEntryOptions = {
+  verification_status?: string;
+  expectedOutcome?: CatalogEntry["expectedOutcome"];
 };
 
 function entry(
@@ -23,7 +31,7 @@ function entry(
   theme: string,
   difficulty: "easy" | "medium" | "hard",
   solution: PuzzleSolution,
-  verification_status = "verified",
+  options: CatalogEntryOptions = {},
 ): CatalogEntry {
   return {
     puzzle: {
@@ -35,10 +43,11 @@ function entry(
       side_to_move,
       theme,
       difficulty,
-      verification_status: verification_status as Puzzle["verification_status"],
+      verification_status: (options.verification_status ?? "verified") as Puzzle["verification_status"],
       mock: true,
     },
     solution,
+    expectedOutcome: options.expectedOutcome,
   };
 }
 
@@ -50,6 +59,7 @@ const catalog: CatalogEntry[] = [
     "back_rank_mate",
     "easy",
     { solver_moves: ["a1a8"], engine_replies: {} },
+    { expectedOutcome: { kind: "mate" } },
   ),
   entry(
     "55555555-5555-4555-8555-000000000004",
@@ -61,6 +71,7 @@ const catalog: CatalogEntry[] = [
       solver_moves: ["h5f6", "h6h7"],
       engine_replies: { h5f6: "g8h8" },
     },
+    { expectedOutcome: { kind: "mate" } },
   ),
   entry(
     "55555555-5555-4555-8555-000000000002",
@@ -72,7 +83,7 @@ const catalog: CatalogEntry[] = [
       solver_moves: ["g1f3", "f1b5"],
       engine_replies: { g1f3: "b8c6" },
     },
-    "rejected_ambiguous",
+    { verification_status: "rejected_ambiguous" },
   ),
   entry(
     "55555555-5555-4555-8555-000000000003",
@@ -81,7 +92,67 @@ const catalog: CatalogEntry[] = [
     "ambiguous_candidate",
     "easy",
     { solver_moves: ["a1a8", "a1a7"], engine_replies: {} },
-    "rejected_ambiguous",
+    { verification_status: "rejected_ambiguous" },
+  ),
+  entry(
+    "55555555-5555-4555-8555-000000000005",
+    "1kbr3r/ppp1n3/5q1b/4Bp1p/2BP3N/1QP2R1P/PP3KP1/7R b - - 5 23",
+    "black",
+    "hanging_piece",
+    "medium",
+    {
+      solver_moves: ["f6h4", "h4g5"],
+      engine_replies: { f6h4: "g2g3" },
+    },
+    { expectedOutcome: { kind: "material", winner: "black", minimumGain: 3 } },
+  ),
+  entry(
+    "55555555-5555-4555-8555-000000000006",
+    "r1b3rk/2q2p2/1n2p2n/p2pP1NP/P1pP1QP1/1pP5/1P3PB1/R3R1K1 w - - 5 27",
+    "white",
+    "fork",
+    "hard",
+    {
+      solver_moves: ["f4f6", "f6h6"],
+      engine_replies: { f4f6: "g8g7" },
+    },
+    { expectedOutcome: { kind: "material", winner: "white", minimumGain: 3 } },
+  ),
+  entry(
+    "55555555-5555-4555-8555-000000000007",
+    "5r1k/7p/2p1PqpP/p4p2/5P2/1P2P3/1Q4PK/8 w - - 1 38",
+    "white",
+    "pin",
+    "hard",
+    {
+      solver_moves: ["e6e7", "b2f6", "e7e8q"],
+      engine_replies: { e6e7: "h8g8", b2f6: "f8f6" },
+    },
+    { expectedOutcome: { kind: "material", winner: "white", minimumGain: 8 } },
+  ),
+  entry(
+    "55555555-5555-4555-8555-000000000008",
+    "7k/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
+    "white",
+    "back_rank_mate",
+    "easy",
+    {
+      solver_moves: ["a1a8"],
+      engine_replies: {},
+    },
+    { expectedOutcome: { kind: "mate" } },
+  ),
+  entry(
+    "55555555-5555-4555-8555-000000000009",
+    "7k/5ppp/5KQ1/8/8/8/8/8 w - - 0 1",
+    "white",
+    "mate_in_n",
+    "easy",
+    {
+      solver_moves: ["g6g7"],
+      engine_replies: {},
+    },
+    { expectedOutcome: { kind: "mate" } },
   ),
 ];
 
@@ -103,10 +174,26 @@ export function nextPuzzle(offset = 0): Puzzle {
 }
 
 let puzzleCursor = 0;
+let lastPuzzleId: string | null = null;
 
 export function nextPuzzleSequential(): Puzzle {
-  const puzzle = nextPuzzle(puzzleCursor);
-  puzzleCursor = (puzzleCursor + 1) % published.length;
+  if (published.length === 0) throw new Error("No verified mock puzzles are available");
+  let index = puzzleCursor % published.length;
+  if (published.length > 1 && published[index].puzzle.id === lastPuzzleId) {
+    index = (index + 1) % published.length;
+  }
+  const puzzle = nextPuzzle(index);
+  lastPuzzleId = puzzle.id;
+  puzzleCursor = (index + 1) % published.length;
+  return puzzle;
+}
+
+export function nextPuzzleForTheme(theme: string): Puzzle | null {
+  const index = published.findIndex((item) => item.puzzle.theme === theme);
+  if (index < 0) return null;
+  const puzzle = nextPuzzle(index);
+  lastPuzzleId = puzzle.id;
+  puzzleCursor = (index + 1) % published.length;
   return puzzle;
 }
 
@@ -240,15 +327,19 @@ export function puzzleGenerationForGame(gameId: string, userId: string): PuzzleG
 export function debugCatalog(): {
   id: string;
   fen: string;
+  side_to_move: "white" | "black";
   theme: string;
   verification_status: string;
   solution: PuzzleSolution;
+  expectedOutcome: CatalogEntry["expectedOutcome"];
 }[] {
   return catalog.map((item) => ({
     id: item.puzzle.id,
     fen: item.puzzle.fen,
+    side_to_move: item.puzzle.side_to_move,
     theme: item.puzzle.theme,
     verification_status: item.puzzle.verification_status,
     solution: item.solution,
+    expectedOutcome: item.expectedOutcome,
   }));
 }

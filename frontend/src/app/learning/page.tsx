@@ -1,10 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import type { MockPracticePlan } from "../../mocks/learning";
 
 type Profile = components["schemas"]["Profile"];
 type Recommendation = components["schemas"]["Recommendation"];
+type LearningRecommendation = Recommendation & { practice_plan?: MockPracticePlan };
 
 interface ThemeStat {
   theme: string;
@@ -17,8 +21,10 @@ interface ThemeStat {
 }
 
 export default function LearningPage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
+  const [recommendations, setRecommendations] = useState<LearningRecommendation[]>([]);
+  const [practiceRecommendation, setPracticeRecommendation] = useState<LearningRecommendation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -28,7 +34,7 @@ export default function LearningPage() {
         setLoading(true);
         const [profileRes, recsRes] = await Promise.all([
           api<Profile>("/api/v1/learning/profile"),
-          api<Recommendation[]>("/api/v1/learning/recommendations"),
+          api<LearningRecommendation[]>("/api/v1/learning/recommendations"),
         ]);
         setProfile(profileRes);
         setRecommendations(recsRes);
@@ -95,6 +101,51 @@ export default function LearningPage() {
   const themeStats = getThemeStats();
   const themesWithData = themeStats.filter((s) => s.count > 0);
   const skippedGames = gamesSkippedCount();
+
+  if (practiceRecommendation) {
+    const practiceStats = themeStats.find((stat) => stat.theme === practiceRecommendation.theme);
+    const practicePlan = practiceRecommendation.practice_plan;
+    return (
+      <>
+        <h1 className="text-4xl font-bold">Learning</h1>
+        <section aria-labelledby="practice-plan-heading" className="mt-8 max-w-3xl rounded-2xl border border-slate-200 bg-white p-7 shadow-sm" data-testid="practice-plan">
+          <h2 id="practice-plan-heading" className="text-2xl font-semibold">Practice plan</h2>
+          <h3 className="mt-5 text-xl font-semibold text-blue-700">{formatThemeName(practiceRecommendation.theme)}</h3>
+          <p className="mt-2 text-slate-700">{practicePlan?.explanation ?? practiceRecommendation.reason}</p>
+
+          <h3 className="mt-6 text-lg font-semibold">What to look for</h3>
+          {practicePlan ? (
+            <ul className="mt-2 list-disc space-y-2 pl-6 text-slate-700">
+              {practicePlan.checks.map((check) => <li key={check}>{check}</li>)}
+            </ul>
+          ) : (
+            <p className="mt-2 text-slate-700">Review candidate moves and check what each one attacks or leaves undefended.</p>
+          )}
+
+          <h3 className="mt-6 text-lg font-semibold">From your games</h3>
+          <p className="mt-2 text-slate-700">{practiceStats?.count ?? 0} positions</p>
+          <p className="mt-1 text-slate-700">Last seen: {practiceStats?.last_seen ?? "No date recorded"}</p>
+
+          <div className="mt-7 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              className="rounded bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-700"
+              onClick={() => router.push(`/puzzles?theme=${encodeURIComponent(practiceRecommendation.theme)}`)}
+            >
+              Start puzzles
+            </button>
+            <Link
+              className="rounded px-2 py-2 text-blue-700 underline focus-visible:outline-2 focus-visible:outline-blue-700"
+              href="#recommendations-heading"
+              onClick={(event) => { event.preventDefault(); setPracticeRecommendation(null); }}
+            >
+              Back
+            </Link>
+          </div>
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
@@ -202,6 +253,7 @@ export default function LearningPage() {
                   <button
                     className="flex-shrink-0 rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:border-blue-400"
                     data-testid={`rec-${rec.id}`}
+                    onClick={() => setPracticeRecommendation(rec)}
                   >
                     Practice
                   </button>

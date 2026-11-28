@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { debugCatalog, hintsUsed, isLegalPuzzleSubmission, nextPuzzle, puzzleHint, stripSolution, submitAttempt } from "./puzzles";
+import { Chess } from "chess.js";
+import { debugCatalog, hintsUsed, isLegalPuzzleSubmission, nextPuzzle, nextPuzzleSequential, puzzleHint, stripSolution, submitAttempt } from "./puzzles";
 
 describe("puzzle mock", () => {
   it("never returns solution_json on /next", () => {
@@ -15,9 +16,72 @@ describe("puzzle mock", () => {
     for (let i = 0; i < 4; i += 1) seen.add(nextPuzzle(i).id);
     const rejected = debugCatalog().find((item) => item.verification_status === "rejected_ambiguous");
     expect(seen.has(rejected!.id)).toBe(false);
-    const pin = debugCatalog().find((item) => item.theme === "pin");
+    const pin = debugCatalog().find((item) => item.id === "55555555-5555-4555-8555-000000000002");
     expect(pin?.verification_status).toBe("rejected_ambiguous");
     expect(seen.has(pin!.id)).toBe(false);
+  });
+
+  it("cycles through every verified puzzle in catalog order without repeating the current one", () => {
+    const expected = debugCatalog()
+      .filter((item) => item.verification_status === "verified")
+      .map((item) => item.id);
+    const sequence = Array.from({ length: expected.length + 1 }, () => nextPuzzleSequential().id);
+
+    expect(sequence.slice(0, expected.length)).toEqual(expected);
+    expect(sequence[expected.length]).toBe(expected[0]);
+    for (let index = 1; index < sequence.length; index += 1) {
+      expect(sequence[index]).not.toBe(sequence[index - 1]);
+    }
+  });
+
+  it("FR-12 verifies every verified catalog line with chess.js and its declared outcome", () => {
+    const pieceValues: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+    const materialBalance = (board: Chess): number => board.board().flat().reduce((balance, piece) => {
+      if (!piece) return balance;
+      const value = pieceValues[piece.type];
+      return balance + (piece.color === "w" ? value : -value);
+    }, 0);
+
+    const verified = debugCatalog().filter((item) => item.verification_status === "verified");
+    expect(verified).toHaveLength(7);
+    expect(verified.map((item) => item.theme)).toEqual(
+      expect.arrayContaining(["hanging_piece", "fork", "pin", "back_rank_mate", "mate_in_n"]),
+    );
+    for (const item of verified) {
+      expect(item.expectedOutcome, item.theme + " must declare its verified result").toBeDefined();
+      const board = new Chess(item.fen);
+      expect(board.turn() === "w" ? "white" : "black").toBe(item.side_to_move);
+      const initialBalance = materialBalance(board);
+
+      for (const solverMove of item.solution.solver_moves) {
+        const move = board.move({
+          from: solverMove.slice(0, 2),
+          to: solverMove.slice(2, 4),
+          promotion: solverMove.slice(4) || undefined,
+        });
+        expect(move, item.theme + ": solver move " + solverMove + " must be legal").toBeTruthy();
+        const engineReply = item.solution.engine_replies[solverMove];
+        if (engineReply) {
+          const reply = board.move({
+            from: engineReply.slice(0, 2),
+            to: engineReply.slice(2, 4),
+            promotion: engineReply.slice(4) || undefined,
+          });
+          expect(reply, item.theme + ": engine reply " + engineReply + " must be legal").toBeTruthy();
+        }
+      }
+
+      if (item.expectedOutcome?.kind === "mate") {
+        expect(board.isCheckmate(), item.theme + " line must end in checkmate").toBe(true);
+      } else if (item.expectedOutcome?.kind === "material") {
+        const gain = materialBalance(board) - initialBalance;
+        const winnerGain = item.expectedOutcome.winner === "white" ? gain : -gain;
+        expect(
+          winnerGain,
+          item.theme + " line must win at least " + item.expectedOutcome.minimumGain + " points of material",
+        ).toBeGreaterThanOrEqual(item.expectedOutcome.minimumGain);
+      }
+    }
   });
 
   it("records an incorrect attempt without revealing the solution", () => {

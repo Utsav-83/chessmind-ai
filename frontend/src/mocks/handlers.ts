@@ -12,7 +12,7 @@ import {
   tickAnalysisJob,
 } from "./analysis";
 import { coachReply, explanationGameId, explanationsForGame, retryExplanationById } from "./explanations";
-import { puzzleGenerationForGame, nextPuzzleSequential, puzzleHint, submitAttempt, isLegalPuzzleSubmission } from "./puzzles";
+import { puzzleGenerationForGame, nextPuzzleSequential, nextPuzzleForTheme, puzzleHint, submitAttempt, isLegalPuzzleSubmission } from "./puzzles";
 import { MockPgnError, assertPgnSize, decodeUtf8, extractMoves, gameMetadata, validateMockPgn } from "./pgn-rules";
 import { searchHistoricalGames, getCandidateById, isSourceUnavailable } from "./historical";
 import { getLearningProfile, getLearningRecommendations } from "./learning";
@@ -317,6 +317,11 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
     return json(imported, 201);
   }
   if (path.endsWith("/puzzles/next")) {
+    const theme = url.searchParams.get("theme");
+    if (theme) {
+      const puzzle = nextPuzzleForTheme(theme);
+      return puzzle ? json(puzzle) : errorJson("NOT_FOUND", "No verified mock puzzle matches this theme.", 404);
+    }
     return json(nextPuzzleSequential());
   }
   const generateMatch = path.match(/\/games\/([^/]+)\/puzzles\/generate$/);

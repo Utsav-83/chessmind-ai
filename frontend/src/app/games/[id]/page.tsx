@@ -6,20 +6,17 @@ import { ApiError, api } from "../../../api/client";
 import type { components } from "../../../api/schema";
 import { AnalysisReport, LabelBadge } from "../../../components/analysis/AnalysisReport";
 import { EvalGraph } from "../../../components/analysis/EvalGraph";
+import { EvalBar, bestMoveArrow as evalBarBestMoveArrow } from "../../../components/analysis/EvalBar";
 import { CoachPanel } from "../../../components/coach/CoachPanel";
 import { ExplanationPanel } from "../../../components/explanations/ExplanationPanel";
 
 type Game = components["schemas"]["Game"];
+type GameMove = components["schemas"]["Move"];
 type Job = components["schemas"]["Job"];
 type PositionAnalysis = components["schemas"]["PositionAnalysis"];
+type MoveRow = { moveNumber: number; white: GameMove | null; black: GameMove | null };
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-function bestMoveArrow(position: PositionAnalysis | undefined): [string, string, string] | undefined {
-  const uci = position?.best_move;
-  if (!uci || uci.length < 4) return undefined;
-  return [uci.slice(0, 2), uci.slice(2, 4), "#f59e0b"] as [string, string, string];
-}
 
 export default function GameDetailPage() {
   const params = useParams<{ id: string }>();
@@ -132,6 +129,18 @@ export default function GameDetailPage() {
   }
 
   const moves = useMemo(() => game?.moves ?? [], [game]);
+  const moveRows = useMemo(() => {
+    const rows = new Map<number, MoveRow>();
+    for (const move of moves) {
+      const fenParts = move.fen_before.split(" ");
+      const moveNumber = Number(fenParts[5]) || 1;
+      const side = fenParts[1] === "b" ? "black" : "white";
+      const row = rows.get(moveNumber) ?? { moveNumber, white: null, black: null };
+      row[side] = move;
+      rows.set(moveNumber, row);
+    }
+    return [...rows.values()];
+  }, [moves]);
   const fen = useMemo(() => {
     if (moves.length === 0) return START_FEN;
     if (ply <= 0) return moves[0].fen_before;
@@ -142,7 +151,7 @@ export default function GameDetailPage() {
     () => positions.find((item) => item.ply === ply),
     [positions, ply],
   );
-  const arrow = reportReady ? bestMoveArrow(selectedPosition) : undefined;
+  const arrow = reportReady ? evalBarBestMoveArrow(selectedPosition) : undefined;
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (moves.length === 0) return;
@@ -235,9 +244,14 @@ export default function GameDetailPage() {
         aria-label="Game replay. Use Left and Right arrow keys to step plies, Home and End to jump."
         onKeyDown={onKeyDown}
       >
-        <div className="w-full md:w-1/2">
+        <div className="w-full md:w-1/2 relative">
+          <EvalBar
+            selectedPosition={selectedPosition}
+            visible={reportReady}
+            onArrowClick={() => {}}
+          />
           <div data-testid="board-fen" data-fen={fen} className="sr-only">{fen}</div>
-          <div aria-label="Chessboard" role="img" className="max-w-[min(100%,480px)]">
+          <div aria-label="Chessboard" role="img" className="max-w-[min(100%,480px)] ml-10">
             <Chessboard
               id="replay-board"
               position={fen}
@@ -256,26 +270,50 @@ export default function GameDetailPage() {
         <div className="w-full md:w-1/2">
           <h2 className="text-lg font-semibold">Moves</h2>
           {moves.length === 0 && <p className="mt-3 text-slate-600">No moves in this game.</p>}
-          <ol className="mt-3 grid max-h-[480px] gap-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3" aria-label="Move list">
-            {moves.map((move) => {
-              const position = positions.find((item) => item.ply === move.ply);
-              return (
-                <li key={move.ply} className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    className={`w-full rounded px-2 py-1 text-left text-sm focus-visible:outline-2 focus-visible:outline-blue-700 ${ply === move.ply ? "bg-blue-100 font-semibold text-blue-900" : "text-slate-700 hover:bg-slate-100"}`}
-                    aria-current={ply === move.ply ? "true" : undefined}
-                    data-ply={move.ply}
-                    onClick={() => setPly(move.ply)}
-                  >
-                    <span className={`mr-2 ${ply === move.ply ? "text-blue-800" : "text-slate-600"}`}>{move.ply}.</span>
-                    {move.san}
-                  </button>
-                  {position && <LabelBadge label={position.label} />}
-                </li>
-              );
-            })}
-          </ol>
+          <div className="mt-3 max-h-[480px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3">
+            <table className="w-full table-fixed text-sm" aria-label="Move list">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-600">
+                  <th scope="col" className="w-12 px-2 py-2">Move</th>
+                  <th scope="col" className="px-2 py-2">White</th>
+                  <th scope="col" className="px-2 py-2">Black</th>
+                </tr>
+              </thead>
+              <tbody>
+                {moveRows.map((row) => (
+                  <tr key={row.moveNumber} className="border-b border-slate-100 last:border-0">
+                    <th scope="row" className="px-2 py-1 text-left font-medium text-slate-600">
+                      {row.moveNumber}{row.white || !row.black ? "." : "..."}
+                    </th>
+                    {(["white", "black"] as const).map((side) => {
+                      const move = row[side];
+                      const colorName = side === "white" ? "White" : "Black";
+                      const position = move && positions.find((item) => item.ply === move.ply);
+                      return (
+                        <td key={side} className="px-1 py-1">
+                          {move && (
+                            <>
+                              <button
+                                type="button"
+                                className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-2 focus-visible:outline-blue-700 ${ply === move.ply ? "bg-blue-100 font-semibold text-blue-900" : "text-slate-700 hover:bg-slate-100"}`}
+                                aria-current={ply === move.ply ? "true" : undefined}
+                                data-ply={move.ply}
+                                aria-label={move.san}
+                                onClick={() => setPly(move.ply)}
+                              >
+                                <span>{move.san}</span>
+                              </button>
+                              {position && <LabelBadge label={position.label} aria-hidden="true" />}
+                            </>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="mt-3 text-xs text-slate-600">Focus this area and use ← → to step, Home / End to jump.</p>
         </div>
       </div>

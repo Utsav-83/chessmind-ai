@@ -2,6 +2,11 @@ import type { components } from "../api/schema";
 
 export type Profile = components["schemas"]["Profile"];
 export type Recommendation = components["schemas"]["Recommendation"];
+export type MockPracticePlan = {
+  explanation: string;
+  checks: string[];
+};
+type MockRecommendation = Recommendation & { practice_plan: MockPracticePlan };
 
 // Mock learning profile data
 // Following D11: only user's own side counts, games without user_color excluded
@@ -70,7 +75,7 @@ const MOCK_CONFIDENCE = {
   endgame: 0,
 };
 
-const MOCK_RECOMMENDATIONS: Recommendation[] = [
+const MOCK_RECOMMENDATIONS: MockRecommendation[] = [
   {
     id: "r1111111-1111-4111-8111-111111111111",
     user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -79,6 +84,14 @@ const MOCK_RECOMMENDATIONS: Recommendation[] = [
     reason: "You missed 4 hanging pieces in your last 10 games. Practice spawning unprotected pieces.",
     priority: 1,
     status: "pending",
+    practice_plan: {
+      explanation: "A hanging piece is left undefended or attacked more times than it is protected. Practice spotting loose pieces before committing to your own move.",
+      checks: [
+        "Before each move, list your unprotected pieces and the opponent's.",
+        "For every attacked piece, count the attackers and defenders.",
+        "After choosing a move, ask what the opponent can capture for free.",
+      ],
+    },
   },
   {
     id: "r2222222-2222-4222-8222-222222222222",
@@ -88,6 +101,14 @@ const MOCK_RECOMMENDATIONS: Recommendation[] = [
     reason: "3 pin opportunities missed. Confidence is moderate (38%).",
     priority: 2,
     status: "pending",
+    practice_plan: {
+      explanation: "A pin is an attack along a line where moving the front piece exposes a more valuable piece or the king behind it. Look for bishops, rooks, or queens aligned with two enemy pieces.",
+      checks: [
+        "Scan files, ranks, and diagonals for an attacker lined up with two pieces.",
+        "Ask whether the front piece can safely move, and what it would expose.",
+        "Check whether you can add another attacker to the pinned piece.",
+      ],
+    },
   },
   {
     id: "r3333333-3333-4333-8333-333333333333",
@@ -97,6 +118,14 @@ const MOCK_RECOMMENDATIONS: Recommendation[] = [
     reason: "Only 2 forks found (confidence 29%). More games needed for reliable recommendation.",
     priority: 3,
     status: "pending",
+    practice_plan: {
+      explanation: "A fork is one move that attacks two or more targets at once. Knights, pawns, and queens often create forks against a king and another valuable piece.",
+      checks: [
+        "After each candidate move, list every piece it attacks.",
+        "Look for checks that also attack a queen, rook, or loose piece.",
+        "Check whether the opponent can save both targets in one move.",
+      ],
+    },
   },
 ];
 

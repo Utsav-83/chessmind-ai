@@ -1,0 +1,104 @@
+"use client";
+import { Chess } from "chess.js";
+import type { Arrow } from "react-chessboard/dist/chessboard/types";
+import type { components } from "../../api/schema";
+import { winProbability } from "../../lib/win-probability";
+export { winProbability } from "../../lib/win-probability";
+
+type PositionAnalysis = components["schemas"]["PositionAnalysis"];
+type Evaluation = components["schemas"]["Evaluation"];
+
+/** Re-export formatEval from AnalysisReport for consistent formatting. */
+export function formatEval(value: Evaluation): string {
+  if (typeof value.mate_in === "number") return value.mate_in > 0 ? `M${value.mate_in}` : `-M${Math.abs(value.mate_in)}`;
+  return `${((value.cp ?? 0) / 100).toFixed(2)}`;
+}
+
+/** Arrow for the engine's best move, if available. */
+export function bestMoveArrow(position: PositionAnalysis | undefined): Arrow | undefined {
+  const uci = position?.best_move;
+  if (!uci || uci.length < 4) return undefined;
+  return [uci.slice(0, 2), uci.slice(2, 4), "#f59e0b"] as Arrow;
+}
+
+/** Text label for the eval bar (aria-label). */
+export function evalBarAriaLabel(wp: number): string {
+  return `White has about ${wp}% chance to win`;
+}
+
+/** Vertical evaluation bar component. */
+interface EvalBarProps {
+  /** The currently selected position analysis, or undefined if none. */
+  selectedPosition: PositionAnalysis | undefined;
+  /** Whether the bar should be shown (e.g., when analysis is ready). */
+  visible: boolean;
+  /** Callback when the user clicks the best-move arrow (optional, for external handling). */
+  onArrowClick?: () => void;
+}
+
+export function EvalBar({ selectedPosition, visible, onArrowClick }: EvalBarProps) {
+  if (!visible || !selectedPosition) return null;
+
+  const evalAfter = selectedPosition.eval_after;
+  const wp = Math.round(winProbability(evalAfter));
+  const evalText = formatEval(evalAfter);
+  const ariaLabel = evalBarAriaLabel(wp);
+  const arrow = bestMoveArrow(selectedPosition);
+
+  const whiteHeight = `${wp}%`;
+  const blackHeight = `${100 - wp}%`;
+
+  return (
+    <div className="relative" style={{ width: "2.5rem" }}>
+      <div
+        className="eval-bar absolute top-0 bottom-0 left-0 w-8 flex flex-col items-center justify-between p-2"
+        role="img"
+        aria-label={ariaLabel}
+        style={{ left: "-2.5rem" }}
+        data-testid="eval-bar"
+      >
+        <div className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider text-center" data-testid="eval-bar-label">
+          {evalText}
+        </div>
+        <div className="flex-1 w-full relative flex-col-reverse flex" data-testid="eval-bar-fill">
+          <div
+            className="h-full bg-blue-600 min-h-[1px]"
+            style={{ height: whiteHeight }}
+            data-testid="eval-bar-white"
+          />
+          <div
+            className="h-full bg-rose-600 min-h-[1px]"
+            style={{ height: blackHeight }}
+            data-testid="eval-bar-black"
+          />
+        </div>
+      </div>
+      {onArrowClick && arrow && (
+        <button
+          type="button"
+          className="eval-bar-arrow absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-lg opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity duration-150"
+          onClick={onArrowClick}
+          aria-label={`Show best move ${sanFromUci(selectedPosition?.fen ?? "", selectedPosition?.best_move)}`}
+          data-testid="eval-bar-arrow"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Convert a UCI move (from the position before the move) to SAN for aria-label. */
+function sanFromUci(fen: string, uci: string | null | undefined): string {
+  if (!uci) return "—";
+  try {
+    const chess = new Chess(fen);
+    const promotion = uci.length === 5 ? (uci[4] as "q" | "r" | "b" | "n") : undefined;
+    const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion });
+    return move ? move.san : uci;
+  } catch {
+    return uci;
+  }
+}
