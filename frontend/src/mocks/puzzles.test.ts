@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { Chess } from "chess.js";
-import { debugCatalog } from "./puzzles";
+import { debugCatalog, nextPuzzle, nextPuzzleSequential, nextPuzzleForTheme, puzzleHint, findPuzzle } from "./puzzles";
 
 const catalog = debugCatalog();
+const published = catalog.filter((item) => item.verification_status === "verified");
 
 describe("Mock puzzle catalog validation", () => {
   const verifiedCatalog = catalog.filter((item) => item.verification_status === "verified");
@@ -90,4 +91,65 @@ describe("Mock puzzle catalog validation", () => {
       });
     });
   }
+});
+
+describe("Puzzle selection serves only verified entries", () => {
+  it("nextPuzzle serves only verified puzzles over 50 calls", () => {
+    for (let i = 0; i < 50; i++) {
+      const puzzle = nextPuzzle(i);
+      const entry = catalog.find((c) => c.id === puzzle.id);
+      expect(entry).toBeDefined();
+      expect(entry!.verification_status).toBe("verified");
+    }
+  });
+
+  it("nextPuzzleSequential serves only verified puzzles over 50 calls", () => {
+    for (let i = 0; i < 50; i++) {
+      const puzzle = nextPuzzleSequential();
+      const entry = catalog.find((c) => c.id === puzzle.id);
+      expect(entry).toBeDefined();
+      expect(entry!.verification_status).toBe("verified");
+    }
+  });
+
+  it("nextPuzzleForTheme serves only verified puzzles", () => {
+    const themes = [...new Set(published.map((p) => p.theme))];
+    for (const theme of themes) {
+      const puzzle = nextPuzzleForTheme(theme);
+      expect(puzzle).not.toBeNull();
+      if (puzzle) {
+        const entry = catalog.find((c) => c.id === puzzle!.id);
+        expect(entry).toBeDefined();
+        expect(entry!.verification_status).toBe("verified");
+      }
+    }
+  });
+
+  it("published array contains only verified entries", () => {
+    for (const entry of published) {
+      expect(entry.verification_status).toBe("verified");
+    }
+  });
+});
+
+describe("Mock puzzle hints follow contract", () => {
+  const allowedHintLevels = ["theme", "from_square"] as const;
+
+  published.forEach((entry) => {
+    const { id } = entry;
+
+    describe(`Puzzle ${id} hints`, () => {
+      it("every hint press returns allowed hint_level", () => {
+        // Reset hint count for this puzzle
+        const puzzleId = id;
+        // Call hint multiple times
+        for (let press = 1; press <= 5; press++) {
+          const result = puzzleHint(puzzleId);
+          expect(result).not.toBeNull();
+          expect(allowedHintLevels).toContain(result!.hint_level);
+          expect(result!.hints_used).toBe(press);
+        }
+      });
+    });
+  });
 });

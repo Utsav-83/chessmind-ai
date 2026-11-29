@@ -65,7 +65,7 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("from-square");
 
   await page.getByTestId("puzzle-hint").click();
-  await expect(page.getByTestId("puzzle-hint-text")).toContainText("a1a8");
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("from-square");
 
   await page.getByTestId("puzzle-move-input").fill("a1a8");
   await page.getByTestId("puzzle-move-submit").click();

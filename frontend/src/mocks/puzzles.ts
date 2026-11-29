@@ -201,7 +201,7 @@ export function findPuzzle(id: string): CatalogEntry | null {
   return catalog.find((item) => item.puzzle.id === id) ?? null;
 }
 
-export function puzzleHint(puzzleId: string): { hint: string; hints_used: number; hint_level: "theme" | "from_square" | "move" } | null {
+export function puzzleHint(puzzleId: string): { hint: string; hints_used: number; hint_level: "theme" | "from_square" } | null {
   const found = findPuzzle(puzzleId);
   if (!found || found.puzzle.verification_status !== "verified") return null;
   const used = hintCounts.get(puzzleId) ?? 0;
@@ -211,10 +211,8 @@ export function puzzleHint(puzzleId: string): { hint: string; hints_used: number
   if (used === 0) {
     return { hint: `Theme: ${found.puzzle.theme.replaceAll("_", " ")}`, hints_used, hint_level: "theme" };
   }
-  if (used === 1) {
-    return { hint: `First move from-square: ${first.slice(0, 2)}`, hints_used, hint_level: "from_square" };
-  }
-  return { hint: `First move: ${first}`, hints_used, hint_level: "move" };
+  // used >= 1: repeat from_square, hints_used keeps counting
+  return { hint: `First move from-square: ${first.slice(0, 2)}`, hints_used, hint_level: "from_square" };
 }
 
 export function hintsUsed(puzzleId: string): number {
