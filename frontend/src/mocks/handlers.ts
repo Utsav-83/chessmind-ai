@@ -88,9 +88,6 @@ async function resolveGame(
   }
 }
 
-// Test-only header to force 401 for testing auth redirects
-const FORCE_401_HEADER = "x-test-force-401";
-
 function domainFor(path: string): string {
   if (/\/auth\/|\/users\/me/.test(path)) return "auth";
   if (/historical-games/.test(path)) return "historical";
@@ -107,7 +104,6 @@ function domainFor(path: string): string {
 // Host-agnostic so mock mode works whether the page targets localhost:8000
 // (NEXT_PUBLIC_API_URL default) or 127.0.0.1:8000 (real-mode flip value).
 export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
-  const force401 = request.headers.get(FORCE_401_HEADER) === "1";
   const url = new URL(request.url);
   if (url.pathname.endsWith("/health")) return mockedDomains.length ? json({ status: "ok", database: "mock", worker_heartbeat_age_seconds: 3 }) : passthrough();
   if (!mockedDomains.includes(domainFor(url.pathname) as never)) return passthrough();
@@ -132,10 +128,9 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   }
   if (path.endsWith("/auth/logout")) { mockSessionUser = null; return new HttpResponse(null, { status: 204 }); }
   if (path.endsWith("/auth/me")) {
-    if (force401) return errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
     return mockSessionUser ? json({ user: mockSessionUser }) : errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
   }
-  if (!mockSessionUser || force401) return errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
+  if (!mockSessionUser) return errorJson("UNAUTHENTICATED", "Sign in is required.", 401);
   if (path.endsWith("/users/me") && request.method === "DELETE") { mockSessionUser = null; return new HttpResponse(null, { status: 204 }); }
   if (path.endsWith("/users/me/export") && request.method === "GET") {
     return json({ user: mockSessionUser, games: allGames().map(exportGame), analyses: [], puzzle_attempts: [] });
