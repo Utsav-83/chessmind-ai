@@ -15,6 +15,8 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const SIGNED_IN_MARKER = "chessmind_was_signed_in";
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -34,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password }),
     });
     setUser(value.user);
+    // Marker is set in api() on successful response
   }, []);
 
   const register = useCallback(async (email: string, password: string, displayName?: string) => {
@@ -42,13 +45,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password, ...(displayName ? { display_name: displayName } : {}) }),
     });
     setUser(value.user);
+    // Marker is set in api() on successful response
   }, []);
 
   const logout = useCallback(async () => {
     try {
       await api<void>("/api/v1/auth/logout", { method: "POST" });
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        // Server says we're already logged out, just clear local state
+      } else {
+        // For other errors, still clear local state but don't throw
+      }
     } finally {
       setUser(null);
+      // Marker is cleared in api() on successful logout response
     }
   }, []);
 

@@ -6,6 +6,20 @@ export class ApiError extends Error {
   }
 }
 
+// Paths that should not trigger a redirect on 401 (to avoid redirect loops)
+const NO_REDIRECT_PATHS = new Set([
+  "/api/v1/auth/me",
+  "/api/v1/auth/login",
+  "/api/v1/auth/register",
+  "/api/v1/auth/logout",
+]);
+
+// Page paths where we should not redirect on 401 (already on auth pages)
+const NO_REDIRECT_PAGE_PATHS = new Set(["/login", "/register"]);
+
+// sessionStorage key for tracking if user was previously signed in
+const SIGNED_IN_MARKER = "chessmind_was_signed_in";
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
@@ -13,6 +27,19 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, credentials: "include", headers });
   if (!response.ok) {
+    if (response.status === 401 && !NO_REDIRECT_PATHS.has(path)) {
+      // Check if user was previously signed in (via marker)
+      const wasSignedIn = typeof window !== "undefined" && window.sessionStorage.getItem(SIGNED_IN_MARKER) === "1";
+      // Do not redirect if already on login or register page
+      if (typeof window !== "undefined" && !NO_REDIRECT_PAGE_PATHS.has(window.location.pathname)) {
+        if (wasSignedIn) {
+          window.sessionStorage.removeItem(SIGNED_IN_MARKER);
+          window.location.href = "/login?expired=1";
+        } else {
+          window.location.href = "/login";
+        }
+      }
+    }
     let message = `API request failed (${response.status})`;
     let code = "UNKNOWN";
     try {
@@ -23,6 +50,16 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       // keep fallback message when body is not JSON
     }
     throw new ApiError(response.status, code, message);
+  }
+  // Set marker on successful auth responses
+  if (typeof window !== "undefined" && (path === "/api/v1/auth/login" || path === "/api/v1/auth/register" || path === "/api/v1/auth/me")) {
+    if (response.ok) {
+      window.sessionStorage.setItem(SIGNED_IN_MARKER, "1");
+    }
+  }
+  // Clear marker on logout
+  if (typeof window !== "undefined" && path === "/api/v1/auth/logout" && response.ok) {
+    window.sessionStorage.removeItem(SIGNED_IN_MARKER);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
