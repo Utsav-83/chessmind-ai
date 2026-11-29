@@ -1,8 +1,11 @@
 """Coach API routes."""
 
+import json
 import uuid
+from typing import AsyncGenerator, Union
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +21,7 @@ router = APIRouter(prefix="/coach", tags=["coach"])
 class CoachChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     game_id: uuid.UUID
+    stream: bool = Field(default=False, description="Stream the response")
 
 
 class CoachChatResponse(BaseModel):
@@ -29,14 +33,24 @@ class CoachChatResponse(BaseModel):
 
 @router.post(
     "/chat",
-    response_model=CoachChatResponse,
     operation_id="coachChat",
+    response_model=CoachChatResponse,
+    responses={
+        200: {
+            "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/CoachChatResponse"}},
+                "text/event-stream": {"schema": {"type": "string"}},
+            },
+            "description": "Returns JSON when stream=false, SSE stream when stream=true",
+        },
+        404: {"description": "Game not found"},
+    },
 )
 async def coach_chat(
     request: CoachChatRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> CoachChatResponse:
+) -> Union[CoachChatResponse, StreamingResponse]:
     """Ask the game-aware AI coach."""
     # Verify game exists and belongs to user
     stmt = select(Game).where(Game.id == request.game_id, Game.user_id == current_user.id)
@@ -50,6 +64,29 @@ async def coach_chat(
         )
 
     coach_service = await create_coach_service(db)
+
+    if request.stream:
+        async def event_generator() -> AsyncGenerator[str, None]:
+            async for chunk in coach_service.chat_stream(
+                game_id=request.game_id,
+                user_id=current_user.id,
+                message=request.message,
+            ):
+                if chunk["type"] == "delta":
+                    yield f"data: {json.dumps({'type': 'delta', 'content': chunk['content']})}\n\n"
+                elif chunk["type"] == "done":
+                    yield f"data: {json.dumps({'type': 'done', 'payload': chunk['payload']})}\n\n"
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+            },
+        )
+
     coach_result = await coach_service.chat(
         game_id=request.game_id,
         user_id=current_user.id,
