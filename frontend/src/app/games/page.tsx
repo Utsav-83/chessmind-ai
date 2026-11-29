@@ -11,7 +11,9 @@ export default function GamesPage() {
   useEffect(() => {
     api<components["schemas"]["GamePage"]>("/api/v1/games")
       .then((page) => setGames(page.items))
-      .catch((cause) => setError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : "Games could not be loaded."));
+      .catch((cause) => {
+        setError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : "Games could not be loaded.");
+      });
   }, []);
 
   return (
