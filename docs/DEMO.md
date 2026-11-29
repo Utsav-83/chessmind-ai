@@ -171,3 +171,9 @@ These puzzle fixtures are served by the puzzle mock catalog; `scripts/seed.py` d
 - Historical candidates are synthetic; importing one creates a simplified PGN, not the source archive game.
 - Integrations have no page in the current navigation.
 - This demo does not verify real Stockfish analysis in the UI, real historical-source retrieval, or learning recommendations derived from the seeded games.
+
+## Attribution
+
+Puzzle positions sourced from the **Lichess puzzle database** (CC0 / public domain).  
+Database file: `lichess_db_puzzle.csv.zst` from https://database.lichess.org/  
+Used under CC0 license: https://creativecommons.org/publicdomain/zero/1.0/

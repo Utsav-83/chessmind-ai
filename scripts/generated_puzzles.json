@@ -1,0 +1,1533 @@
+[
+  {
+    "id": "05zkW",
+    "fen": "r1b2rk1/pp4pp/1q2pb2/1P1p4/3P4/P2B1N2/6PP/RN1Q1RK1 b - - 0 15",
+    "solver_moves": [
+      "f6d4",
+      "d4a1"
+    ],
+    "engine_replies": {
+      "f6d4": "g1h1"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "easy",
+    "rating": 960,
+    "verification_status": "verified"
+  },
+  {
+    "id": "01J3q",
+    "fen": "r3r1k1/ppq1pp2/2p3nb/2Pp3p/3Pn2N/1P2P2P/PB3QP1/R4RK1 w - - 0 24",
+    "solver_moves": [
+      "f2f7",
+      "h4g6"
+    ],
+    "engine_replies": {
+      "f2f7": "g8h8"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "easy",
+    "rating": 1180,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0F71x",
+    "fen": "8/5k1p/N3bpp1/8/3N1P2/1P4bP/P1r3P1/R5K1 b - - 1 31",
+    "solver_moves": [
+      "g3f2",
+      "f2d4"
+    ],
+    "engine_replies": {
+      "g3f2": "g1h1"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "easy",
+    "rating": 1000,
+    "verification_status": "verified"
+  },
+  {
+    "id": "08UyM",
+    "fen": "r4b2/p1kp4/b1p1p3/6QP/8/2P1R3/P1P2P1q/3RK3 w - - 4 28",
+    "solver_moves": [
+      "g5a5",
+      "a5a6"
+    ],
+    "engine_replies": {
+      "g5a5": "c7c8"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "medium",
+    "rating": 1443,
+    "verification_status": "verified"
+  },
+  {
+    "id": "07mKt",
+    "fen": "8/5pk1/3p2p1/1p1qp3/pP2R1Q1/r7/8/4R1K1 b - - 0 51",
+    "solver_moves": [
+      "f7f5",
+      "f5e4"
+    ],
+    "engine_replies": {
+      "f7f5": "g4h4"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "medium",
+    "rating": 1427,
+    "verification_status": "verified"
+  },
+  {
+    "id": "04wro",
+    "fen": "1r4k1/1q1b3p/2pPp1pP/3nPp2/Q4P2/1P4P1/5BB1/1R4K1 b - - 6 42",
+    "solver_moves": [
+      "d5c3",
+      "c3b1"
+    ],
+    "engine_replies": {
+      "d5c3": "a4a1"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "medium",
+    "rating": 1335,
+    "verification_status": "verified"
+  },
+  {
+    "id": "05kaj",
+    "fen": "r3k2r/ppp1bpp1/2npb2p/7n/7B/2PB1N2/PP1NRPPP/R5K1 w kq - 2 14",
+    "solver_moves": [
+      "e2e6",
+      "d3g6",
+      "g6h5",
+      "f3h4"
+    ],
+    "engine_replies": {
+      "e2e6": "f7e6",
+      "d3g6": "e8d7",
+      "g6h5": "e7h4"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "hard",
+    "rating": 1878,
+    "verification_status": "verified"
+  },
+  {
+    "id": "04orv",
+    "fen": "2k1r3/pp3pQp/8/6BK/6P1/2Pr4/P4b1P/q5NR w - - 0 22",
+    "solver_moves": [
+      "g7f7",
+      "f7c4",
+      "c4d3"
+    ],
+    "engine_replies": {
+      "g7f7": "a1e1",
+      "f7c4": "c8b8"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "hard",
+    "rating": 2026,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Phf7",
+    "fen": "r1b1k2r/1pp5/1b1pPq2/p4nN1/PP3BQ1/2P5/6PP/RN3R1K b kq - 0 18",
+    "solver_moves": [
+      "f5e3",
+      "e3g4",
+      "g4f6"
+    ],
+    "engine_replies": {
+      "f5e3": "g5h7",
+      "e3g4": "h7f6"
+    },
+    "themes": [
+      "fork"
+    ],
+    "difficulty": "hard",
+    "rating": 2175,
+    "verification_status": "verified"
+  },
+  {
+    "id": "02TFJ",
+    "fen": "8/p5p1/4p2p/3p1k2/5P2/1B1n1KP1/P6P/8 w - - 5 43",
+    "solver_moves": [
+      "b3c2",
+      "c2d3"
+    ],
+    "engine_replies": {
+      "b3c2": "f5f6"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "easy",
+    "rating": 1193,
+    "verification_status": "verified"
+  },
+  {
+    "id": "02T47",
+    "fen": "r3k2r/pp1qppbp/2p2np1/4B3/3P4/2N2Q2/PPP3PP/R3R1K1 w kq - 5 15",
+    "solver_moves": [
+      "e5f6",
+      "f3f6"
+    ],
+    "engine_replies": {
+      "e5f6": "g7f6"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "easy",
+    "rating": 1134,
+    "verification_status": "verified"
+  },
+  {
+    "id": "07CoK",
+    "fen": "5k1r/1p1n1pp1/p2q1n1p/3p4/P1pP4/5N2/1PPB1PPP/R3Q1K1 w - - 0 19",
+    "solver_moves": [
+      "d2b4",
+      "e1b4"
+    ],
+    "engine_replies": {
+      "d2b4": "d6b4"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "easy",
+    "rating": 1176,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Aceb",
+    "fen": "8/2p2Qbk/pp2P3/5p2/P5b1/7q/5R2/6K1 w - - 3 39",
+    "solver_moves": [
+      "f2h2",
+      "g1h2"
+    ],
+    "engine_replies": {
+      "f2h2": "h3h2"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "medium",
+    "rating": 1336,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0BJad",
+    "fen": "6k1/2p5/3p4/3r3p/6bP/3B4/PPK1p3/4R3 w - - 0 53",
+    "solver_moves": [
+      "d3c4",
+      "c4d5"
+    ],
+    "engine_replies": {
+      "d3c4": "g8g7"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "medium",
+    "rating": 1236,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0LyHn",
+    "fen": "2rqk1r1/4bb2/p7/1p3Q2/3p1P2/7P/1P1B2P1/1K2RBNR b - - 2 22",
+    "solver_moves": [
+      "f7g6",
+      "g8g6"
+    ],
+    "engine_replies": {
+      "f7g6": "f5g6"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "medium",
+    "rating": 1295,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0RKoh",
+    "fen": "1q2r2k/p5p1/1p1R3p/2p5/P1P5/2PQ1P1P/6P1/7K b - - 3 34",
+    "solver_moves": [
+      "e8e1",
+      "e1e6"
+    ],
+    "engine_replies": {
+      "e8e1": "h1h2"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "hard",
+    "rating": 1780,
+    "verification_status": "verified"
+  },
+  {
+    "id": "01BG7",
+    "fen": "r4nk1/2q2p1p/6p1/1p4Q1/2pPp1N1/p1P3R1/6PP/6K1 w - - 0 26",
+    "solver_moves": [
+      "g4h6",
+      "h6f5"
+    ],
+    "engine_replies": {
+      "g4h6": "g8g7"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "hard",
+    "rating": 2189,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0PmYJ",
+    "fen": "r1bq1rk1/ppp2pp1/3b2Q1/4p1p1/2BnP3/3P2N1/PP3PPP/R1B1K2R w KQ - 0 14",
+    "solver_moves": [
+      "g3h5",
+      "c1d2"
+    ],
+    "engine_replies": {
+      "g3h5": "d6b4"
+    },
+    "themes": [
+      "pin"
+    ],
+    "difficulty": "hard",
+    "rating": 2123,
+    "verification_status": "verified"
+  },
+  {
+    "id": "087y8",
+    "fen": "8/2R1P3/8/6p1/2KR3P/kP2r3/6r1/8 b - - 1 47",
+    "solver_moves": [
+      "g2c2",
+      "c2c7"
+    ],
+    "engine_replies": {
+      "g2c2": "c4d5"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "easy",
+    "rating": 1119,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Tn4d",
+    "fen": "7R/8/8/8/4p3/6K1/r3k3/8 w - - 2 66",
+    "solver_moves": [
+      "h8h2",
+      "h2a2"
+    ],
+    "engine_replies": {
+      "h8h2": "e2d3"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "easy",
+    "rating": 866,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0RcKJ",
+    "fen": "8/8/p2r2p1/1p6/1P3pK1/1P1k4/7P/4R3 w - - 6 47",
+    "solver_moves": [
+      "e1d1",
+      "d1d6"
+    ],
+    "engine_replies": {
+      "e1d1": "d3c3"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "easy",
+    "rating": 923,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0NXAX",
+    "fen": "8/p5pk/2R3rp/q7/3P4/1P1QK3/P4P2/8 b - - 9 36",
+    "solver_moves": [
+      "a5e1",
+      "e1h1",
+      "h1c6"
+    ],
+    "engine_replies": {
+      "a5e1": "e3f3",
+      "e1h1": "f3e2"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "medium",
+    "rating": 1557,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Bzyu",
+    "fen": "6k1/r1q5/5R2/1p6/1K5Q/P1PB4/1P6/6r1 b - - 6 44",
+    "solver_moves": [
+      "a7a4",
+      "a4h4"
+    ],
+    "engine_replies": {
+      "a7a4": "b4b3"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "medium",
+    "rating": 1618,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0P2Lm",
+    "fen": "2kr2r1/5p2/p2pp3/1p2n1q1/4Q3/1B2RP2/PPP2P1P/R4K2 b - - 4 20",
+    "solver_moves": [
+      "g5g1",
+      "g1a1"
+    ],
+    "engine_replies": {
+      "g5g1": "f1e2"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "medium",
+    "rating": 1263,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Fru3",
+    "fen": "r4rk1/pppn2b1/3p1q2/3PpppB/8/2P3NP/PP3PP1/R2Q1RK1 w - - 2 18",
+    "solver_moves": [
+      "g3f5",
+      "h5g4",
+      "g4d7"
+    ],
+    "engine_replies": {
+      "g3f5": "f6f5",
+      "h5g4": "f5g6"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "hard",
+    "rating": 1862,
+    "verification_status": "verified"
+  },
+  {
+    "id": "00OLF",
+    "fen": "k1r5/n1N3p1/Q2p4/P2Pp2p/q3Pp1P/2RK4/5PP1/8 b - - 0 36",
+    "solver_moves": [
+      "c8c7",
+      "a4d1",
+      "d1c1",
+      "c1c7"
+    ],
+    "engine_replies": {
+      "c8c7": "c3c7",
+      "a4d1": "d3c3",
+      "d1c1": "c3b3"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "hard",
+    "rating": 1856,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0ATT4",
+    "fen": "5r1k/1pQqbpp1/1n2p3/pP1pP3/P2P4/3BPN2/6PP/2R3K1 b - - 4 28",
+    "solver_moves": [
+      "f8c8",
+      "c8c1"
+    ],
+    "engine_replies": {
+      "f8c8": "c7b6"
+    },
+    "themes": [
+      "skewer"
+    ],
+    "difficulty": "hard",
+    "rating": 1781,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0MP1P",
+    "fen": "1rb2k1r/ppN1ppbp/6p1/4n3/7P/5N2/PPP3P1/2KR1B1R w - - 6 16",
+    "solver_moves": [
+      "d1d8"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "easy",
+    "rating": 801,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0HUkq",
+    "fen": "r1b2rk1/pp4pp/1q6/4R1Q1/8/1NP5/P1P2PPP/R5K1 b - - 0 18",
+    "solver_moves": [
+      "b6f2",
+      "f2f1",
+      "f8f1"
+    ],
+    "engine_replies": {
+      "b6f2": "g1h1",
+      "f2f1": "a1f1"
+    },
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "easy",
+    "rating": 837,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0E71c",
+    "fen": "2r3k1/pp4pp/4p3/3pP3/2q3rP/2PR4/2PK1Q2/5R2 w - - 2 25",
+    "solver_moves": [
+      "f2f7",
+      "f7f8",
+      "f1f8"
+    ],
+    "engine_replies": {
+      "f2f7": "g8h8",
+      "f7f8": "c8f8"
+    },
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "easy",
+    "rating": 1065,
+    "verification_status": "verified"
+  },
+  {
+    "id": "07Av5",
+    "fen": "2q1rk2/1Q2Rp2/4p1p1/1P2P2p/3p4/P2PP3/5PPP/6K1 b - - 0 29",
+    "solver_moves": [
+      "c8c1"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "medium",
+    "rating": 1341,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Akde",
+    "fen": "r1r3k1/4Q1p1/p3N1p1/8/1p3N2/5n2/PP5R/K1Bb4 b - - 0 29",
+    "solver_moves": [
+      "c8c1"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "medium",
+    "rating": 1369,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0HAOv",
+    "fen": "r1b1r1k1/ppp2ppp/8/3p4/2qn4/P1P2P2/1BPQ2PP/2KRR3 w - - 0 17",
+    "solver_moves": [
+      "e1e8"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "medium",
+    "rating": 1326,
+    "verification_status": "verified"
+  },
+  {
+    "id": "05Ryc",
+    "fen": "k2rRn2/p1Q5/1p6/3q4/8/2N3B1/PPP2P1P/1K6 b - - 0 27",
+    "solver_moves": [
+      "d5h1",
+      "h1e1",
+      "d8d1"
+    ],
+    "engine_replies": {
+      "d5h1": "e8e1",
+      "h1e1": "c3d1"
+    },
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "hard",
+    "rating": 1981,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0QCkM",
+    "fen": "1R6/4kp1p/4p1p1/3B4/P7/1Pn2N2/1r3PPP/6K1 b - - 0 34",
+    "solver_moves": [
+      "b2b1",
+      "b1e1"
+    ],
+    "engine_replies": {
+      "b2b1": "f3e1"
+    },
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "hard",
+    "rating": 1710,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Mvwc",
+    "fen": "rn2Qbk1/ppp2ppp/8/8/2P3b1/3P1qP1/P2B1P1P/R3R1K1 w - - 2 19",
+    "solver_moves": [
+      "e8f8",
+      "d2b4",
+      "b4c5",
+      "e1e8"
+    ],
+    "engine_replies": {
+      "e8f8": "g8f8",
+      "d2b4": "c7c5",
+      "b4c5": "f8g8"
+    },
+    "themes": [
+      "back_rank_mate"
+    ],
+    "difficulty": "hard",
+    "rating": 1882,
+    "verification_status": "verified"
+  },
+  {
+    "id": "04NG5",
+    "fen": "2r3k1/pp3pbp/4p1pB/8/1P6/q6P/5PP1/2R3K1 w - - 0 26",
+    "solver_moves": [
+      "c1c8",
+      "c8f8"
+    ],
+    "engine_replies": {
+      "c1c8": "g7f8"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "easy",
+    "rating": 1197,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0FMl9",
+    "fen": "2r3k1/1Q3pp1/3p1q1p/p3n3/Pp2P3/1P4PP/5PB1/3r1RK1 w - - 0 29",
+    "solver_moves": [
+      "b7c8",
+      "f1d1"
+    ],
+    "engine_replies": {
+      "b7c8": "g8h7"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "easy",
+    "rating": 1185,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0ExW4",
+    "fen": "1rb2rk1/p3ppb1/2pp2p1/6BP/4P2P/2PB1n2/PqQN4/1R2K2R w K - 0 17",
+    "solver_moves": [
+      "d2f3",
+      "c2b1",
+      "d3b1"
+    ],
+    "engine_replies": {
+      "d2f3": "b2b1",
+      "c2b1": "b8b1"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "easy",
+    "rating": 907,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0JbPk",
+    "fen": "6k1/p5pp/bp6/4Pr2/3P3b/2P4Q/PPK4P/1RB1q3 w - - 0 26",
+    "solver_moves": [
+      "h3f5",
+      "c1d2"
+    ],
+    "engine_replies": {
+      "h3f5": "e1e2"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "medium",
+    "rating": 1290,
+    "verification_status": "verified"
+  },
+  {
+    "id": "08s6l",
+    "fen": "r3k2r/ppp1bppp/8/3PQ3/1q6/P3B3/1P4PP/RN2R1K1 b kq - 0 15",
+    "solver_moves": [
+      "b4e1"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "medium",
+    "rating": 1364,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0PX4C",
+    "fen": "3k4/R7/p1r5/4p3/4P3/P2Kb3/1P6/7R b - - 6 45",
+    "solver_moves": [
+      "e3a7",
+      "d8c7"
+    ],
+    "engine_replies": {
+      "e3a7": "h1h8"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "medium",
+    "rating": 1504,
+    "verification_status": "verified"
+  },
+  {
+    "id": "01eYJ",
+    "fen": "6rr/1p1k1p2/3b4/3p4/3q1P2/2N4P/2QB1RPK/R7 b - - 3 32",
+    "solver_moves": [
+      "d4f2",
+      "d7c7",
+      "c7b8"
+    ],
+    "engine_replies": {
+      "d4f2": "c2f5",
+      "d7c7": "c3d5"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "hard",
+    "rating": 2028,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0KpTv",
+    "fen": "3r2k1/1p5p/p5p1/2Pbp3/5B2/P1P4P/5PP1/4R1K1 b - - 0 32",
+    "solver_moves": [
+      "e5f4",
+      "d8d7"
+    ],
+    "engine_replies": {
+      "e5f4": "e1d1"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "hard",
+    "rating": 1915,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0NeO2",
+    "fen": "5rk1/1b3ppp/pq2pn2/1pr5/N3P3/P4Q1P/BP3PP1/2RR2K1 b - - 1 22",
+    "solver_moves": [
+      "b5a4",
+      "b6c5"
+    ],
+    "engine_replies": {
+      "b5a4": "c1c5"
+    },
+    "themes": [
+      "hanging_piece"
+    ],
+    "difficulty": "hard",
+    "rating": 1739,
+    "verification_status": "verified"
+  },
+  {
+    "id": "05W1D",
+    "fen": "1r4rk/6pp/7N/q4p2/6bb/P2PP1P1/5P1P/2B2KR1 w - - 0 29",
+    "solver_moves": [
+      "h6f7"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 807,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0GIAd",
+    "fen": "1r6/2Q4p/kp6/1p2K3/3Pp3/1R2P2P/6q1/7r w - - 2 51",
+    "solver_moves": [
+      "b3a3"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 1146,
+    "verification_status": "verified"
+  },
+  {
+    "id": "03WAB",
+    "fen": "k2r1r2/3R1Qpp/p3p3/4q3/1p6/3P4/3K1P1P/6R1 w - - 1 30",
+    "solver_moves": [
+      "d7a7",
+      "f7b7"
+    ],
+    "engine_replies": {
+      "d7a7": "a8b8"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 1172,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0M6Xh",
+    "fen": "1R6/1P6/8/7p/4P2k/5p1P/1r3P2/6K1 b - - 3 54",
+    "solver_moves": [
+      "h4h3",
+      "b2b1",
+      "b1d1"
+    ],
+    "engine_replies": {
+      "h4h3": "b8d8",
+      "b2b1": "d8d1"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1483,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0BFcC",
+    "fen": "8/p3R3/8/2P5/8/3kp3/Pr6/4K3 b - - 0 43",
+    "solver_moves": [
+      "b2b1"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1218,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0P5kz",
+    "fen": "2r4k/p1q3rp/1p1pQBp1/nP1P1p2/5P2/P7/6PP/4R2K w - - 15 30",
+    "solver_moves": [
+      "e6e8",
+      "e1e8"
+    ],
+    "engine_replies": {
+      "e6e8": "c8e8"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1642,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0N3vD",
+    "fen": "N6k/pp6/3p1pP1/4p3/3n1r1b/3P3R/PPP3K1/7R b - - 2 32",
+    "solver_moves": [
+      "f4f2",
+      "d4e2"
+    ],
+    "engine_replies": {
+      "f4f2": "g2g1"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 2005,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0DYyu",
+    "fen": "3kr3/pp4pp/2p1Qn2/5Bq1/8/2N2P1P/PP3P2/5K2 w - - 5 26",
+    "solver_moves": [
+      "e6d6",
+      "d6d7"
+    ],
+    "engine_replies": {
+      "e6d6": "f6d7"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 1947,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0LuAt",
+    "fen": "r1b2rk1/1pQ2ppp/p7/4p3/P3Pn2/1B3P2/1qP3PP/3R1R1K w - - 6 19",
+    "solver_moves": [
+      "c7f7",
+      "d1d8"
+    ],
+    "engine_replies": {
+      "c7f7": "f8f7"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 1945,
+    "verification_status": "verified"
+  },
+  {
+    "id": "08GOE",
+    "fen": "8/2R2pkp/1p4p1/3P4/2nP4/2P3P1/P6q/2KQ4 b - - 0 26",
+    "solver_moves": [
+      "h2b2"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 935,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0342j",
+    "fen": "r2qkb1r/1b1pnppp/p3p3/n3P3/2p1N3/5N2/PPPPQPPP/R1B2RK1 w kq - 3 11",
+    "solver_moves": [
+      "e4d6"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 815,
+    "verification_status": "verified"
+  },
+  {
+    "id": "01zHy",
+    "fen": "8/3r2p1/R7/3pkP1p/6P1/4K3/7P/8 w - - 0 43",
+    "solver_moves": [
+      "a6e6"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 879,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0QSAi",
+    "fen": "r5nr/p2nq2p/2ppk1p1/4p1p1/2N1P3/2P1P3/PP4PP/R2Q1RK1 w - - 0 16",
+    "solver_moves": [
+      "d1g4"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1260,
+    "verification_status": "verified"
+  },
+  {
+    "id": "08hkJ",
+    "fen": "8/pp3Q2/5p1k/3K4/P1P2qP1/1PP5/8/8 b - - 5 52",
+    "solver_moves": [
+      "f4e5"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1330,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0B6bi",
+    "fen": "3rk3/pQ2b3/8/6r1/8/3p2q1/PPP1R1P1/6K1 w - - 0 39",
+    "solver_moves": [
+      "b7e7"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1316,
+    "verification_status": "verified"
+  },
+  {
+    "id": "02pAU",
+    "fen": "2r3k1/1p3p1p/p4Bp1/3bPp2/1q1P3Q/6R1/Pr4PP/6RK w - - 4 28",
+    "solver_moves": [
+      "h4h7",
+      "g3h3",
+      "h3h8"
+    ],
+    "engine_replies": {
+      "h4h7": "g8h7",
+      "g3h3": "h7g8"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 2003,
+    "verification_status": "verified"
+  },
+  {
+    "id": "097SH",
+    "fen": "8/8/R5pp/7k/7P/p5P1/r4PK1/8 w - - 0 43",
+    "solver_moves": [
+      "g2h3",
+      "g3g4"
+    ],
+    "engine_replies": {
+      "g2h3": "g6g5"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 2000,
+    "verification_status": "verified"
+  },
+  {
+    "id": "03lYP",
+    "fen": "3r1k1r/pp1Q1ppp/2n3q1/1B6/8/8/PP3PPP/4R1K1 w - - 4 20",
+    "solver_moves": [
+      "d7d8",
+      "e1e8"
+    ],
+    "engine_replies": {
+      "d7d8": "c6d8"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 1718,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0GMH5",
+    "fen": "r1bq1r2/p1p3k1/3p1pP1/4pP1Q/2pnP3/3P4/PPP3R1/RN3K2 w - - 0 19",
+    "solver_moves": [
+      "h5h7"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 864,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0ByHj",
+    "fen": "6Bk/ppp3pp/1q4nQ/8/1P6/P1B5/3P1b1P/5R1K b - - 0 26",
+    "solver_moves": [
+      "b6c6",
+      "c6d5"
+    ],
+    "engine_replies": {
+      "b6c6": "g8d5"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 976,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Jb70",
+    "fen": "6k1/R5p1/2pr4/1p4N1/p5PP/P4P2/1P5r/2K5 w - - 1 35",
+    "solver_moves": [
+      "a7a8",
+      "a8d8"
+    ],
+    "engine_replies": {
+      "a7a8": "d6d8"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "easy",
+    "rating": 840,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0PN9O",
+    "fen": "8/3Qnk1p/R3pq2/8/2r5/4B3/P4PKP/5R2 b - - 0 24",
+    "solver_moves": [
+      "c4g4",
+      "f6f3"
+    ],
+    "engine_replies": {
+      "c4g4": "g2h3"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1306,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0E8E3",
+    "fen": "8/1p3p2/p3p1pk/P6p/3Q3P/2P2qP1/1P6/6K1 w - - 2 41",
+    "solver_moves": [
+      "d4h8"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1363,
+    "verification_status": "verified"
+  },
+  {
+    "id": "06Ewf",
+    "fen": "7Q/8/1pN3k1/p1b2pp1/2P5/PP6/3q1PK1/8 w - - 14 44",
+    "solver_moves": [
+      "c6e5"
+    ],
+    "engine_replies": {},
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "medium",
+    "rating": 1342,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0DmLV",
+    "fen": "8/4P3/2N3R1/7p/7P/6PK/r4k2/8 b - - 0 88",
+    "solver_moves": [
+      "f2g1",
+      "a2a3"
+    ],
+    "engine_replies": {
+      "f2g1": "g3g4"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 1949,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0DEms",
+    "fen": "6r1/pp3p1k/1n6/1B1PQpq1/8/7p/PR5p/5R1K b - - 4 33",
+    "solver_moves": [
+      "g5g1",
+      "h2g1q"
+    ],
+    "engine_replies": {
+      "g5g1": "f1g1"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 1925,
+    "verification_status": "verified"
+  },
+  {
+    "id": "08DYP",
+    "fen": "2r2r2/p4kb1/2N3pp/1BN2n2/8/P7/1P4PP/4R1K1 w - - 3 30",
+    "solver_moves": [
+      "b5c4",
+      "c5e4"
+    ],
+    "engine_replies": {
+      "b5c4": "f7f6"
+    },
+    "themes": [
+      "mate_in_n"
+    ],
+    "difficulty": "hard",
+    "rating": 2143,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0CM0F",
+    "fen": "r1bq1rk1/pp4bp/4pnp1/8/2PpNB2/3B3P/PP3PP1/R2Q1RK1 b - - 1 14",
+    "solver_moves": [
+      "f6e4",
+      "f8f4"
+    ],
+    "engine_replies": {
+      "f6e4": "d3e4"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "easy",
+    "rating": 1082,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0TCvv",
+    "fen": "8/6bk/5p2/4p2p/2Pp2bP/3q1NQ1/4rBP1/5RK1 w - - 11 42",
+    "solver_moves": [
+      "f3g5",
+      "g3d3"
+    ],
+    "engine_replies": {
+      "f3g5": "f6g5"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "easy",
+    "rating": 1140,
+    "verification_status": "verified"
+  },
+  {
+    "id": "03aHZ",
+    "fen": "r2r2k1/1pq1ppbp/p4np1/8/2B1b3/1P2P3/PBQ1NPPP/2R2RK1 w - - 6 16",
+    "solver_moves": [
+      "c4f7",
+      "c2c7"
+    ],
+    "engine_replies": {
+      "c4f7": "g8f7"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "easy",
+    "rating": 1128,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0M0Y7",
+    "fen": "r2r4/pbk3q1/1pp4p/4Qp2/8/1BN5/PPPB3P/R4R1K b - - 0 28",
+    "solver_moves": [
+      "g7e5",
+      "c6c5"
+    ],
+    "engine_replies": {
+      "g7e5": "d2f4"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "medium",
+    "rating": 1614,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0MtQV",
+    "fen": "r6k/3R4/n4p2/pN3n1q/P2P1Nr1/4PQ1p/1P3P1P/5R1K b - - 1 30",
+    "solver_moves": [
+      "g4g1",
+      "h5f3"
+    ],
+    "engine_replies": {
+      "g4g1": "h1g1"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "medium",
+    "rating": 1331,
+    "verification_status": "verified"
+  },
+  {
+    "id": "06cl2",
+    "fen": "3rr1k1/ppp2ppp/8/7b/3q4/P2B1P2/2P3PP/R2QR2K w - - 2 18",
+    "solver_moves": [
+      "e1e8",
+      "d3h7",
+      "d1d4"
+    ],
+    "engine_replies": {
+      "e1e8": "d8e8",
+      "d3h7": "g8h7"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "medium",
+    "rating": 1291,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0DrGp",
+    "fen": "rn6/1pp3pk/pb2Q2p/4P3/1P1rNq2/P4P2/4BP1P/3RK2R b K - 2 18",
+    "solver_moves": [
+      "d4e4",
+      "b6f2"
+    ],
+    "engine_replies": {
+      "d4e4": "f3e4"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "hard",
+    "rating": 2020,
+    "verification_status": "verified"
+  },
+  {
+    "id": "08QJL",
+    "fen": "1r3rk1/1p2pp1p/p1b2bp1/3Bn3/2P2P2/PPN3Pq/2Q1P2P/1RB2RK1 b - - 0 19",
+    "solver_moves": [
+      "e5g4",
+      "f6c3",
+      "b7c6"
+    ],
+    "engine_replies": {
+      "e5g4": "e2e3",
+      "f6c3": "d5c6"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "hard",
+    "rating": 1924,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Qp3v",
+    "fen": "3r1rk1/1p1q2pp/4p3/p1p1PbP1/2PnpPB1/PP2Q2P/1B1R2K1/5R2 b - - 6 25",
+    "solver_moves": [
+      "f5g4",
+      "d4f5",
+      "d7d2"
+    ],
+    "engine_replies": {
+      "f5g4": "h3g4",
+      "d4f5": "g4f5"
+    },
+    "themes": [
+      "discovered_attack"
+    ],
+    "difficulty": "hard",
+    "rating": 1824,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0FJ9d",
+    "fen": "5rk1/2p3pp/p7/5P2/3P4/2P4P/PP3KQq/R1B5 b - - 4 27",
+    "solver_moves": [
+      "f8f5",
+      "f5f4",
+      "h2g2"
+    ],
+    "engine_replies": {
+      "f8f5": "c1f4",
+      "f5f4": "f2e3"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "easy",
+    "rating": 1147,
+    "verification_status": "verified"
+  },
+  {
+    "id": "09fzv",
+    "fen": "5b1k/p1p4p/1p2B1p1/3P4/8/1P2q3/P1P2QPP/6K1 b - - 2 26",
+    "solver_moves": [
+      "e3c1",
+      "f8c5",
+      "c1f1"
+    ],
+    "engine_replies": {
+      "e3c1": "f2f1",
+      "f8c5": "g1h1"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "easy",
+    "rating": 1140,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0OO8j",
+    "fen": "5rk1/6p1/Kpp4p/1r3N2/6P1/P2P3P/8/5R2 w - - 2 45",
+    "solver_moves": [
+      "f5e7",
+      "f1f8"
+    ],
+    "engine_replies": {
+      "f5e7": "g8h7"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "easy",
+    "rating": 1099,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0T0qx",
+    "fen": "7k/ppp3b1/4Qrqp/6p1/PP2Rp2/2r2P1P/6PB/3R2K1 w - - 2 28",
+    "solver_moves": [
+      "d1d8",
+      "d8f8",
+      "e6g6"
+    ],
+    "engine_replies": {
+      "d1d8": "g7f8",
+      "d8f8": "f6f8"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "medium",
+    "rating": 1443,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Nt5D",
+    "fen": "4r1k1/6p1/3pp1qp/1R2p3/3PP2b/PP4P1/NB3RK1/3Q4 b - - 0 25",
+    "solver_moves": [
+      "g6g3",
+      "g3f2"
+    ],
+    "engine_replies": {
+      "g6g3": "g2h1"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "medium",
+    "rating": 1360,
+    "verification_status": "verified"
+  },
+  {
+    "id": "09EXc",
+    "fen": "3r2k1/4Qpp1/R6p/2p2B1n/2P2PK1/4PR1P/P5P1/3r3q b - - 6 30",
+    "solver_moves": [
+      "h1g2",
+      "g2f3"
+    ],
+    "engine_replies": {
+      "h1g2": "g4h4"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "medium",
+    "rating": 1555,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0LCIX",
+    "fen": "8/1b1n2kp/pp2p1p1/3nP1P1/1P1P1NP1/8/2r2BB1/1R4K1 b - - 2 35",
+    "solver_moves": [
+      "d5f4",
+      "f4h3",
+      "h3f2"
+    ],
+    "engine_replies": {
+      "d5f4": "g2b7",
+      "f4h3": "g1h2"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "hard",
+    "rating": 1801,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0Aspe",
+    "fen": "r1b1k2r/pppp1ppp/2n5/4Pq2/1n1P3N/2N3P1/PP3P1P/R2QKB1R b KQkq - 2 11",
+    "solver_moves": [
+      "b4c2",
+      "f5f2",
+      "f2e2"
+    ],
+    "engine_replies": {
+      "b4c2": "e1d2",
+      "f5f2": "d1e2"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "hard",
+    "rating": 1771,
+    "verification_status": "verified"
+  },
+  {
+    "id": "0PghZ",
+    "fen": "2b5/5p1k/p5p1/Pp3q2/1Pp1p2p/2P1P2P/3Q1PK1/3R1N2 b - - 0 36",
+    "solver_moves": [
+      "f5f3",
+      "c8h3",
+      "f3g2"
+    ],
+    "engine_replies": {
+      "f5f3": "g2g1",
+      "c8h3": "f1h2"
+    },
+    "themes": [
+      "deflection"
+    ],
+    "difficulty": "hard",
+    "rating": 1922,
+    "verification_status": "verified"
+  }
+]

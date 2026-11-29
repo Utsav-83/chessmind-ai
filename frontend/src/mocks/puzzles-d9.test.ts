@@ -8,27 +8,90 @@ import { debugCatalog } from "./puzzles";
 type EngineScore = { cp: number } | { mate: number };
 type EngineLine = { move: string; score: EngineScore };
 
-function analyzeWithStockfish(fen: string, requireMultiPv = true): Promise<EngineLine[]> {
+interface D9Failure {
+  id: string;
+  theme: string;
+  step: string;
+  expected: string;
+  received: string;
+}
+
+/**
+ * Analyze a position with Stockfish.
+ * - Counts legal moves first with chess.js.
+ * - Requests MultiPV = min(3, legalMoveCount).
+ * - Requires exactly that many lines.
+ * - On any error, records failure info and returns empty array (never throws).
+ */
+async function analyzeWithStockfish(
+  fen: string,
+  failures: D9Failure[],
+  itemId: string,
+  theme: string,
+  step: string
+): Promise<EngineLine[]> {
   const enginePath = process.env.STOCKFISH_PATH;
   if (!enginePath || !isAbsolute(enginePath)) {
-    throw new Error("STOCKFISH_PATH must be set to an absolute Stockfish binary path");
+    failures.push({
+      id: itemId,
+      theme,
+      step,
+      expected: "STOCKFISH_PATH env var",
+      received: "missing or not absolute",
+    });
+    return [];
   }
 
-  return new Promise((resolve, reject) => {
+  // Count legal moves in this position
+  const board = new Chess(fen);
+  const legalMoves = board.moves({ verbose: true });
+  const legalMoveCount = legalMoves.length;
+
+  // If no legal moves (checkmate/stalemate), record and return empty
+  if (legalMoveCount === 0) {
+    failures.push({
+      id: itemId,
+      theme,
+      step,
+      expected: "at least 1 legal move",
+      received: "0 legal moves (terminal position)",
+    });
+    return [];
+  }
+
+  const multiPv = Math.min(3, legalMoveCount);
+
+  return new Promise((resolve) => {
     const engine = spawn(enginePath, [], { stdio: ["pipe", "pipe", "pipe"] });
     const lines: EngineLine[] = [];
     let stdoutBuffer = "";
     let stderrBuffer = "";
     let settled = false;
-    const timer = setTimeout(() => finish(new Error("Stockfish depth-20 search timed out")), 60_000);
+    const timer = setTimeout(() => finish(), 60_000);
 
     function finish(error?: Error): void {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       engine.kill();
-      if (error) reject(error);
-      else resolve(lines);
+      if (error) {
+        failures.push({
+          id: itemId,
+          theme,
+          step,
+          expected: `${multiPv} MultiPV lines`,
+          received: `error: ${error.message}`,
+        });
+      } else if (lines.length < multiPv) {
+        failures.push({
+          id: itemId,
+          theme,
+          step,
+          expected: `${multiPv} MultiPV lines (legal moves: ${legalMoveCount})`,
+          received: `${lines.length} lines: ${stderrBuffer || "no stderr"}`,
+        });
+      }
+      resolve(lines);
     }
 
     engine.on("error", (error) => finish(error));
@@ -41,7 +104,7 @@ function analyzeWithStockfish(fen: string, requireMultiPv = true): Promise<Engin
       stdoutBuffer = parsed.pop() ?? "";
       for (const line of parsed) {
         if (line === "uciok") {
-          engine.stdin.write("setoption name Threads value 1\nsetoption name MultiPV value 3\nisready\n");
+          engine.stdin.write(`setoption name Threads value 1\nsetoption name MultiPV value ${multiPv}\nisready\n`);
         }
         if (line === "readyok") engine.stdin.write(`position fen ${fen}\ngo depth 20\n`);
         const match = line.match(/\bdepth 20\b.*?\bmultipv (\d+)\b.*?\bscore (cp|mate) (-?\d+)\b.*?\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
@@ -51,10 +114,7 @@ function analyzeWithStockfish(fen: string, requireMultiPv = true): Promise<Engin
           lines[multipv - 1] = { move: match[4], score };
         }
         if (line.startsWith("bestmove ")) {
-          if (!lines[0] || (requireMultiPv && lines.length < 3)) {
-            finish(new Error(`Stockfish returned too few MultiPV lines: ${stderrBuffer}`));
-          }
-          else finish();
+          finish();
         }
       }
     });
@@ -77,43 +137,85 @@ describe("FR-12 mock puzzle verification against D9", () => {
     const verified = catalog.filter((item) => item.verification_status === "verified");
     expect(verified.length).toBeGreaterThan(0);
 
+    const failures: D9Failure[] = [];
+
     for (const item of catalog) {
-      const initialLines = await analyzeWithStockfish(item.fen);
-      if (!initialLines[0] || !initialLines[1] || !initialLines[2]) {
-        throw new Error(`${item.id} did not return three MultiPV lines`);
-      }
+      const initialLines = await analyzeWithStockfish(item.fen, failures, item.id, item.theme, "initial position");
+      if (initialLines.length === 0) continue; // failure already recorded
       if (item.verification_status !== "verified") continue;
 
       const board = new Chess(item.fen);
       const solverMoves = item.solution.solver_moves;
       for (let index = 0; index < solverMoves.length; index += 1) {
-        const lines = await analyzeWithStockfish(board.fen());
+        const lines = await analyzeWithStockfish(board.fen(), failures, item.id, item.theme, `solver ply ${index + 1}`);
+        if (lines.length === 0) break; // failure already recorded
+
         const best = lines[0];
         const runnerUp = lines[1];
-        if (!best || !runnerUp || !lines[2]) {
-          throw new Error(`${item.id} solver ply ${index + 1} did not return three MultiPV lines`);
-        }
 
         const whiteToMove = board.turn() === "w";
         const bestIsForcedMate = "mate" in best.score && best.score.mate > 0;
-        const runnerUpIsForcedMate = "mate" in runnerUp.score && runnerUp.score.mate > 0;
+        const runnerUpIsForcedMate = runnerUp && "mate" in runnerUp.score && runnerUp.score.mate > 0;
         const bestProbability = moverWinProbability(best.score, whiteToMove);
-        const runnerUpProbability = moverWinProbability(runnerUp.score, whiteToMove);
+        const runnerUpProbability = runnerUp ? moverWinProbability(runnerUp.score, whiteToMove) : 0;
         const isWinning = bestIsForcedMate || bestProbability >= 70;
-        const hasUniqueBestLine =
-          bestProbability - runnerUpProbability >= 15 || (bestIsForcedMate && !runnerUpIsForcedMate);
 
-        expect(best.move, `${item.theme} ${item.id} solver ply ${index + 1}`).toBe(solverMoves[index]);
-        expect(isWinning && hasUniqueBestLine, `${item.theme} ${item.id} solver ply ${index + 1} must meet D9`).toBe(true);
+        // Margin rule: if only 1 legal move exists, margin rule is satisfied for this step.
+        // Otherwise require best - runnerUp >= 15 or (best is forced mate and runnerUp is not).
+        let hasUniqueBestLine = false;
+        if (lines.length === 1) {
+          // Only one legal move in this position - margin rule satisfied by definition
+          hasUniqueBestLine = true;
+        } else if (runnerUp) {
+          hasUniqueBestLine =
+            bestProbability - runnerUpProbability >= 15 || (bestIsForcedMate && !runnerUpIsForcedMate);
+        }
+
+        if (best.move !== solverMoves[index]) {
+          failures.push({
+            id: item.id,
+            theme: item.theme,
+            step: `solver ply ${index + 1}`,
+            expected: solverMoves[index],
+            received: best.move,
+          });
+        }
+        if (!(isWinning && hasUniqueBestLine)) {
+          failures.push({
+            id: item.id,
+            theme: item.theme,
+            step: `solver ply ${index + 1} D9 check`,
+            expected: "winning && unique best line (prob >= 70, diff >= 15, or only 1 legal move)",
+            received: `bestProb=${bestProbability.toFixed(1)}, runnerUpProb=${runnerUpProbability.toFixed(1)}, isWinning=${isWinning}, unique=${hasUniqueBestLine}, lines=${lines.length}`,
+          });
+        }
 
         board.move({ from: best.move.slice(0, 2), to: best.move.slice(2, 4), promotion: best.move.slice(4) || undefined });
         const opponentReply = item.solution.engine_replies[best.move];
         if (opponentReply) {
-          const defenceLines = await analyzeWithStockfish(board.fen(), false);
-          expect(defenceLines[0]?.move, `${item.theme} ${item.id} opponent reply after ${best.move}`).toBe(opponentReply);
-          board.move({ from: opponentReply.slice(0, 2), to: opponentReply.slice(2, 4), promotion: opponentReply.slice(4) || undefined });
+          const defenceLines = await analyzeWithStockfish(board.fen(), failures, item.id, item.theme, `opponent reply after ${best.move}`);
+          const defenceMove = defenceLines[0]?.move;
+          if (defenceMove !== opponentReply) {
+            failures.push({
+              id: item.id,
+              theme: item.theme,
+              step: `opponent reply after ${best.move}`,
+              expected: opponentReply,
+              received: defenceMove ?? "none",
+            });
+          }
+          if (defenceLines.length > 0) {
+            board.move({ from: opponentReply.slice(0, 2), to: opponentReply.slice(2, 4), promotion: opponentReply.slice(4) || undefined });
+          }
         }
       }
     }
-  }, 120_000);
+
+    if (failures.length > 0) {
+      const failureDetails = failures.map(
+        (f) => `${f.theme} ${f.id} ${f.step}: expected ${f.expected}, received ${f.received}`
+      ).join("\n");
+      throw new Error(`D9 verification failed for ${failures.length} puzzle(s):\n${failureDetails}`);
+    }
+  }, 1_200_000);
 });

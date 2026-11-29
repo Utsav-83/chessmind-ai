@@ -53,6 +53,7 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
   await registerFresh(page);
   await openPuzzles(page);
 
+  // Hint 1: Theme
   const [res1] = await Promise.all([
     page.waitForResponse((response) => response.url().includes("hint")),
     page.getByTestId("puzzle-hint").click(),
@@ -61,11 +62,18 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
   expect(res1.ok()).toBeTruthy();
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("Theme:");
 
+  // Hint 2: piece + from-square
   await page.getByTestId("puzzle-hint").click();
-  await expect(page.getByTestId("puzzle-hint-text")).toContainText("from-square");
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("Move the");
 
+  // Hint 3: from and to square
   await page.getByTestId("puzzle-hint").click();
-  await expect(page.getByTestId("puzzle-hint-text")).toContainText("from-square");
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("Play from");
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText(" to ");
+
+  // After 3 hints, button should be disabled and show "No more hints"
+  await expect(page.getByTestId("puzzle-hint")).toBeDisabled();
+  await expect(page.getByTestId("puzzle-hint")).toContainText("No more hints. Use Show solution.");
 
   await page.getByTestId("puzzle-move-input").fill("a1a8");
   await page.getByTestId("puzzle-move-submit").click();

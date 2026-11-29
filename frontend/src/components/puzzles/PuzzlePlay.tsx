@@ -198,11 +198,16 @@ export function PuzzlesPage() {
   }
 
   async function requestHint() {
-    if (!puzzle || phase !== "playing") return;
+    if (!puzzle || phase !== "playing" || hintCount >= 3) return;
     try {
       const reply = await api<Hint>(`/api/v1/puzzles/${puzzle.id}/hint`, { method: "POST" });
-      setHint(reply.hint);
-      setHintCount(reply.hints_used);
+      if (reply) {
+        setHint(reply.hint);
+        setHintCount(reply.hints_used);
+      } else {
+        setHint("No more hints. Use Show solution.");
+        setHintCount(3);
+      }
     } catch (cause) {
       setFeedback(cause instanceof ApiError ? cause.message : "Hint unavailable.");
     }
@@ -351,9 +356,9 @@ export function PuzzlesPage() {
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-60"
               data-testid="puzzle-hint"
               onClick={() => void requestHint()}
-              disabled={phase !== "playing"}
+              disabled={phase !== "playing" || hintCount >= 3}
             >
-              Hint ({hintCount})
+              {hintCount >= 3 ? "No more hints. Use Show solution." : `Hint (${hintCount}/3)`}
             </button>
             <button
               type="button"

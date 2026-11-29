@@ -57,6 +57,48 @@ const MOCK_THEME_STATS = {
     puzzle_attempts: 2,
     puzzle_correct: 0,
   },
+  skewer: {
+    count: 3,
+    confidence: 0.375, // 3/(3+5) = 0.375
+    last_seen: "2026-10-20",
+    accuracy_by_month: {
+      "2026-09": 0.40,
+      "2026-10": 0.60,
+    },
+    puzzle_attempts: 5,
+    puzzle_correct: 3,
+  },
+  mate_in_n: {
+    count: 4,
+    confidence: 0.444, // 4/(4+5) = 0.444
+    last_seen: "2026-10-25",
+    accuracy_by_month: {
+      "2026-09": 0.50,
+      "2026-10": 0.70,
+    },
+    puzzle_attempts: 6,
+    puzzle_correct: 4,
+  },
+  discovered_attack: {
+    count: 2,
+    confidence: 0.286, // 2/(2+5) = 0.286
+    last_seen: "2026-10-18",
+    accuracy_by_month: {
+      "2026-10": 0.50,
+    },
+    puzzle_attempts: 4,
+    puzzle_correct: 2,
+  },
+  deflection: {
+    count: 2,
+    confidence: 0.286, // 2/(2+5) = 0.286
+    last_seen: "2026-10-22",
+    accuracy_by_month: {
+      "2026-10": 0.40,
+    },
+    puzzle_attempts: 5,
+    puzzle_correct: 2,
+  },
   endgame: {
     count: 0,
     confidence: 0,
@@ -72,6 +114,10 @@ const MOCK_CONFIDENCE = {
   fork: 0.286,
   pin: 0.375,
   back_rank_mate: 0.167,
+  skewer: 0.375,
+  mate_in_n: 0.444,
+  discovered_attack: 0.286,
+  deflection: 0.286,
   endgame: 0,
 };
 
@@ -124,6 +170,74 @@ const MOCK_RECOMMENDATIONS: MockRecommendation[] = [
         "After each candidate move, list every piece it attacks.",
         "Look for checks that also attack a queen, rook, or loose piece.",
         "Check whether the opponent can save both targets in one move.",
+      ],
+    },
+  },
+  {
+    id: "r4444444-4444-4444-8444-444444444444",
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    puzzle_id: "05zkW",
+    theme: "skewer",
+    reason: "3 skewer opportunities missed. Confidence is moderate (38%).",
+    priority: 4,
+    status: "pending",
+    practice_plan: {
+      explanation: "A skewer attacks a valuable piece along a line, forcing it to move and exposing a less valuable piece behind it. Like a pin but the more valuable piece is in front.",
+      checks: [
+        "Scan files, ranks, and diagonals for an attacker lined up with two pieces where the more valuable one is in front.",
+        "After the front piece moves, what can you capture behind it?",
+        "Check if you can create a skewer by moving your attacker to the right line.",
+      ],
+    },
+  },
+  {
+    id: "r5555555-5555-4555-8555-555555555555",
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    puzzle_id: "05W1D",
+    theme: "mate_in_n",
+    reason: "4 mate-in-N patterns found. Confidence is growing (44%).",
+    priority: 5,
+    status: "pending",
+    practice_plan: {
+      explanation: "Mate in N means forcing checkmate in a specific number of moves. Look for forcing sequences: checks, captures, and threats that limit the opponent's replies.",
+      checks: [
+        "List all checks and forcing moves in the position.",
+        "For each check, see if the opponent has only one legal reply.",
+        "Calculate 2-3 moves ahead: can you maintain the forcing sequence?",
+      ],
+    },
+  },
+  {
+    id: "r6666666-6666-4666-8666-666666666666",
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    puzzle_id: "0CM0F",
+    theme: "discovered_attack",
+    reason: "2 discovered attack opportunities missed. Confidence is low (29%).",
+    priority: 6,
+    status: "pending",
+    practice_plan: {
+      explanation: "A discovered attack occurs when moving one piece reveals an attack by another piece behind it. The moving piece often creates a secondary threat (like a check or capture).",
+      checks: [
+        "Look for pieces lined up on the same file, rank, or diagonal with an enemy target behind a friendly piece.",
+        "Can the front piece move with a threat (check, capture, or attack)?",
+        "After the discovered attack, does the opponent have to respond to both threats?",
+      ],
+    },
+  },
+  {
+    id: "r7777777-7777-4777-8777-777777777777",
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    puzzle_id: "0FJ9d",
+    theme: "deflection",
+    reason: "2 deflection opportunities missed. Confidence is low (29%).",
+    priority: 7,
+    status: "pending",
+    practice_plan: {
+      explanation: "Deflection sacrifices a piece to lure an enemy defender away from a key square or piece. The defender is forced to move or capture, leaving something vulnerable.",
+      checks: [
+        "Identify which enemy piece is defending a critical target (king, mate threat, or valuable piece).",
+        "Can you sacrifice a piece to force that defender to move or capture?",
+        "After the deflection, what new threat becomes possible?",
       ],
     },
   },

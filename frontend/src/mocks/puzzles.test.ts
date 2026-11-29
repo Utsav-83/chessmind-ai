@@ -1,9 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { Chess } from "chess.js";
-import { debugCatalog, nextPuzzle, nextPuzzleSequential, nextPuzzleForTheme, puzzleHint, findPuzzle } from "./puzzles";
+import { debugCatalog, nextPuzzle, nextPuzzleSequential, nextPuzzleForTheme, puzzleHint, findPuzzle, resetHintCounts } from "./puzzles";
 
 const catalog = debugCatalog();
 const published = catalog.filter((item) => item.verification_status === "verified");
+
+beforeEach(() => {
+  resetHintCounts();
+});
 
 describe("Mock puzzle catalog validation", () => {
   const verifiedCatalog = catalog.filter((item) => item.verification_status === "verified");
@@ -139,16 +143,60 @@ describe("Mock puzzle hints follow contract", () => {
     const { id } = entry;
 
     describe(`Puzzle ${id} hints`, () => {
-      it("every hint press returns allowed hint_level", () => {
+      it("every hint press returns allowed hint_level (up to 3 hints)", () => {
         // Reset hint count for this puzzle
         const puzzleId = id;
-        // Call hint multiple times
-        for (let press = 1; press <= 5; press++) {
+        // Call hint up to 3 times
+        for (let press = 1; press <= 3; press++) {
           const result = puzzleHint(puzzleId);
           expect(result).not.toBeNull();
           expect(allowedHintLevels).toContain(result!.hint_level);
           expect(result!.hints_used).toBe(press);
         }
+        // 4th press should return null (capped at 3)
+        const result4 = puzzleHint(puzzleId);
+        expect(result4).toBeNull();
+      });
+
+      it("hint 1: theme", () => {
+        const puzzleId = id;
+        const result = puzzleHint(puzzleId);
+        expect(result).not.toBeNull();
+        expect(result!.hint_level).toBe("theme");
+        expect(result!.hint).toContain("Theme:");
+        expect(result!.hints_used).toBe(1);
+      });
+
+      it("hint 2: piece + from-square", () => {
+        const puzzleId = id;
+        puzzleHint(puzzleId); // press 1
+        const result = puzzleHint(puzzleId); // press 2
+        expect(result).not.toBeNull();
+        expect(result!.hint_level).toBe("from_square");
+        expect(result!.hint).toContain("Move the ");
+        expect(result!.hint).toContain(" on ");
+        expect(result!.hints_used).toBe(2);
+      });
+
+      it("hint 3: from and to square", () => {
+        const puzzleId = id;
+        puzzleHint(puzzleId); // press 1
+        puzzleHint(puzzleId); // press 2
+        const result = puzzleHint(puzzleId); // press 3
+        expect(result).not.toBeNull();
+        expect(result!.hint_level).toBe("from_square");
+        expect(result!.hint).toContain("Play from ");
+        expect(result!.hint).toContain(" to ");
+        expect(result!.hints_used).toBe(3);
+      });
+
+      it("hint 4+: returns null (capped at 3)", () => {
+        const puzzleId = id;
+        puzzleHint(puzzleId); // press 1
+        puzzleHint(puzzleId); // press 2
+        puzzleHint(puzzleId); // press 3
+        const result = puzzleHint(puzzleId); // press 4
+        expect(result).toBeNull();
       });
     });
   });

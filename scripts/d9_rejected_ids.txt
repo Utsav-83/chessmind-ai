@@ -1,0 +1,29 @@
+# D9 Rejected Puzzle IDs (20 total)
+# Format: ID | Theme | Reason
+
+0F71x | fork | opponent reply differs: expected g1h1, received g1f1
+07mKt | fork | opponent reply differs: expected g4h4, received g4d1
+04wro | fork | not winning: bestProb=68.9, runnerUpProb=30.2, isWinning=false
+04wro | fork | not winning: bestProb=68.0, runnerUpProb=25.9, isWinning=false
+05kaj | fork | not winning: bestProb=67.4, runnerUpProb=35.3, isWinning=false
+05kaj | fork | not winning: bestProb=67.5, runnerUpProb=22.9, isWinning=false
+05kaj | fork | not winning: bestProb=66.9, runnerUpProb=31.6, isWinning=false
+05kaj | fork | not winning: bestProb=67.1, runnerUpProb=22.8, isWinning=false
+04orv | fork | not winning: bestProb=65.5, runnerUpProb=16.0, isWinning=false
+0Phf7 | fork | opponent reply differs: expected g5h7, received g4e2
+02TFJ | pin | opponent reply differs: expected f5f6, received e6e5
+0BJad | pin | opponent reply differs: expected g8g7, received g4e6
+0LyHn | pin | not winning: bestProb=66.8, runnerUpProb=24.8, isWinning=false
+0LyHn | pin | not winning: bestProb=67.0, runnerUpProb=6.9, isWinning=false
+0NXAX | skewer | opponent reply differs: expected f3e2, received f3e3
+0Fru3 | skewer | opponent reply differs: expected f5g6, received f5h7
+00OLF | skewer | opponent reply differs: expected c3b3, received c3b4
+05Ryc | back_rank_mate | not unique: bestProb=100.0, runnerUpProb=100.0, isWinning=true, unique=false
+01eYJ | hanging_piece | opponent reply differs: expected c3d5, received a1g1
+0KpTv | hanging_piece | opponent reply differs: expected e1d1, received e1e7
+0M6Xh | mate_in_n | opponent reply differs: expected b8d8, received b8c8
+0PN9O | mate_in_n | opponent reply differs: expected g2h3, received g2h1
+0PN9O | mate_in_n | not unique: bestProb=100.0, runnerUpProb=100.0, isWinning=true, unique=false
+0DmLV | mate_in_n | opponent reply differs: expected g3g4, received g6d6
+0LCIX | deflection | opponent reply differs: expected g1h2, received g1g2
+0Aspe | deflection | opponent reply differs: expected d1e2, received d2c1
