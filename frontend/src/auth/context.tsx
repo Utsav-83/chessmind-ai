@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import type { components } from "../api/schema";
 
 type User = components["schemas"]["User"];
@@ -51,8 +51,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await api<void>("/api/v1/auth/logout", { method: "POST" });
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) {
+    } catch (cause: unknown) {
+      const apiError = cause instanceof ApiError ? cause : null;
+      if (apiError && apiError.status === 401) {
         // Server says we're already logged out, just clear local state
       } else {
         // For other errors, still clear local state but don't throw

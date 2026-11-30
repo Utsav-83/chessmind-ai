@@ -56,7 +56,7 @@ describe("api() 401 redirect behavior", () => {
     const fetchMock = makeFetch(401);
     vi.stubGlobal("fetch", fetchMock);
 
-    const { api, ApiError } = await import("./client.ts");
+    const { api, ApiError } = await import("./client");
     await expect(api("/api/v1/games")).rejects.toBeInstanceOf(ApiError);
 
     expect(location.href).toBe("/login?expired=1");
@@ -78,7 +78,7 @@ describe("api() 401 redirect behavior", () => {
     const fetchMock = makeFetch(401);
     vi.stubGlobal("fetch", fetchMock);
 
-    const { api, ApiError } = await import("./client.ts");
+    const { api, ApiError } = await import("./client");
     await expect(api("/api/v1/games")).rejects.toBeInstanceOf(ApiError);
 
     expect(location.href).toBe("/login");
@@ -90,7 +90,7 @@ describe("api() 401 redirect behavior", () => {
     const fetchMock = makeFetch(401);
     vi.stubGlobal("fetch", fetchMock);
 
-    const { api, ApiError } = await import("./client.ts");
+    const { api, ApiError } = await import("./client");
     await expect(api("/api/v1/auth/login", { method: "POST" })).rejects.toBeInstanceOf(ApiError);
 
     expect(location.href).toBe("");
@@ -103,7 +103,7 @@ describe("api() 401 redirect behavior", () => {
       const fetchMock = makeFetch(401);
       vi.stubGlobal("fetch", fetchMock);
 
-      const { api, ApiError } = await import("./client.ts");
+      const { api, ApiError } = await import("./client");
       await expect(api(path)).rejects.toBeInstanceOf(ApiError);
 
       expect(location.href).toBe("");
@@ -115,7 +115,7 @@ describe("api() 401 redirect behavior", () => {
     const fetchMock = makeFetch(401);
     vi.stubGlobal("fetch", fetchMock);
 
-    const { api, ApiError } = await import("./client.ts");
+    const { api, ApiError } = await import("./client");
     await expect(api("/api/v1/games")).rejects.toBeInstanceOf(ApiError);
 
     expect(location.href).toBe("");
@@ -126,7 +126,7 @@ describe("api() 401 redirect behavior", () => {
     const fetchMock = makeFetch(401);
     vi.stubGlobal("fetch", fetchMock);
 
-    const { api, ApiError } = await import("./client.ts");
+    const { api, ApiError } = await import("./client");
     const p1 = api("/api/v1/games").catch(() => {});
     const p2 = api("/api/v1/games").catch(() => {});
     await Promise.all([p1, p2]);
@@ -154,12 +154,12 @@ describe("api() 401 redirect behavior", () => {
     const fetchOk = makeFetchOk({ user: { id: "1", email: "test@example.com" } });
     vi.stubGlobal("fetch", fetchOk);
 
-    const { api } = await import("./client.ts");
+    const { api } = await import("./client");
     await api("/api/v1/auth/me");
     expect(setItemMock).toHaveBeenCalledWith(SIGNED_IN_MARKER, "1");
 
     // Successful /auth/logout clears marker
-    const fetchOkLogout = makeFetchOk(null);
+    const fetchOkLogout = makeFetchOk({});
     vi.stubGlobal("fetch", fetchOkLogout);
     await api("/api/v1/auth/logout", { method: "POST" });
     expect(removeItemMock).toHaveBeenCalledWith(SIGNED_IN_MARKER);
