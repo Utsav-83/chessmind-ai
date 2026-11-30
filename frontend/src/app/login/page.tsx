@@ -1,17 +1,24 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useState, useEffect, Suspense } from "react";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/context";
 
-export default function LoginPage() {
+function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get("expired") === "1") {
+      setError("Your session expired. Please sign in again.");
+    }
+  }, [searchParams]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -63,5 +70,13 @@ export default function LoginPage() {
         No account? <Link className="text-blue-700 underline" href="/register">Create one</Link>
       </p>
     </section>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div role="status" className="p-8 text-slate-600">Loading…</div>}>
+      <LoginForm />
+    </Suspense>
   );
 }
