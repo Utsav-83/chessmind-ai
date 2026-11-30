@@ -980,6 +980,7 @@ export function debugCatalog(): {
   fen: string;
   side_to_move: "white" | "black";
   theme: string;
+  difficulty: "easy" | "medium" | "hard";
   verification_status: string;
   solution: PuzzleSolution;
   expectedOutcome: CatalogEntry["expectedOutcome"];
@@ -989,6 +990,7 @@ export function debugCatalog(): {
     fen: item.puzzle.fen,
     side_to_move: item.puzzle.side_to_move,
     theme: item.puzzle.theme,
+    difficulty: item.puzzle.difficulty,
     verification_status: item.puzzle.verification_status,
     solution: item.solution,
     expectedOutcome: item.expectedOutcome,
