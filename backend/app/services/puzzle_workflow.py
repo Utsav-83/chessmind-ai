@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 import chess
 from sqlalchemy import delete, or_, select
@@ -25,7 +25,7 @@ from app.services.puzzle import is_candidate_label, primary_theme, verify_puzzle
 
 RECENT_SOLVE_DAYS = 30
 
-E2E_VERIFIED_PUZZLE_CATALOG = (
+E2E_VERIFIED_PUZZLE_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "id": uuid.UUID("55555555-5555-4555-8555-000000000001"),
         "fen": "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
