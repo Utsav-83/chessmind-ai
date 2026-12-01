@@ -1,4 +1,4 @@
 - Auth e2e specs (expired session message, wrong password, forced 401) parked after the freeze; spec saved in F:\Utsav\backups\parked-tests\auth.spec.ts
 - Host mismatch: page at localhost:3000 with API at 127.0.0.1:8000 loses the session cookie (SameSite=lax, host-only cookie) and loops to /login?expired=1. Docs say use 127.0.0.1. Possible fix after release: derive the API host from window.location.hostname.
 - Check the analysis accuracy value in real mode. An old report said engine/math.py returned a placeholder 100.0; the current file has no such function.
-- Find which caller requests /health (404). The real route is /api/v1/health (200).
+- Resolved: bare /health is not a route and nothing calls it; the real route is /api/v1/health (200). Optional after release: add an api container healthcheck on /api/v1/health.
