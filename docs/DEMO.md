@@ -15,6 +15,8 @@ The labels below refer to the data source for the interaction being shown. Histo
 
 Use a disposable database whose name ends in `_scratch`. Never use the real `chessmind` database for this demo. The seed script refuses any database name that does not end in `_scratch` or `_test`.
 
+> Always open `http://127.0.0.1:3000`, not `localhost`. The page and the API must use the same host name, or the browser does not send the session cookie.
+
 ### One-command database reset (recommended)
 
 ```powershell
