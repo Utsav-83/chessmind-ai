@@ -31,6 +31,38 @@ function plyOf(explanation: Explanation): number {
   return Number(explanation.position_analysis_id.slice(-12));
 }
 
+function buildPlainLanguageExplanation(facts: Record<string, unknown>, coaching: Record<string, unknown>): string {
+  const played = String(facts.played_move ?? "?");
+  const best = String(facts.best_move ?? "?");
+  const evalBefore = String(facts.eval_before ?? "?");
+  const evalAfter = String(facts.eval_after ?? "?");
+  const loss = typeof facts.eval_loss === "number" ? facts.eval_loss : 0;
+  const label = String(facts.label ?? "");
+  const pv = Array.isArray(facts.pv) ? facts.pv.join(" ") : "";
+  
+  const reasonWeak = String(coaching.reason_played_move_is_weak ?? "");
+  const bestIdea = String(coaching.best_move_idea ?? "");
+  const concept = String(coaching.concept ?? "");
+  
+  const lines: string[] = [];
+  lines.push(`**What was played:** ${played} (${label})`);
+  
+  if (reasonWeak) {
+    lines.push(`**Why it was a mistake:** ${reasonWeak}`);
+  } else if (loss > 0) {
+    lines.push(`**Why it was a mistake:** ${played} loses about ${Math.round(loss)} centipawns (${evalBefore} → ${evalAfter}).`);
+  }
+  
+  lines.push(`**What to play instead:** ${best}${pv ? ` — continuing ${pv}` : ""}`);
+  if (bestIdea) lines.push(`  ${bestIdea}`);
+  
+  if (concept) {
+    lines.push(`**What to learn:** This is a ${concept.replace("_", " ")} moment.`);
+  }
+  
+  return lines.join("\n\n");
+}
+
 export function ExplanationPanel({
   gameId,
   positions,
@@ -45,6 +77,7 @@ export function ExplanationPanel({
   const [items, setItems] = useState<Explanation[]>([]);
   const [error, setError] = useState("");
   const [retrying, setRetrying] = useState(false);
+  const [generating, setGenerating] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -83,6 +116,33 @@ export function ExplanationPanel({
     }
   }
 
+  async function generateForPly(ply: number) {
+    const position = positions.find((p) => p.ply === ply);
+    if (!position) return;
+    setGenerating(String(ply));
+    try {
+      await api(`/api/v1/games/${gameId}/explanations`, {
+        method: "POST",
+        body: JSON.stringify({ position_analysis_id: position.id }),
+      });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Could not start explanation.");
+    } finally {
+      setGenerating(null);
+    }
+  }
+
+  const criticalWithButtons = positions
+    .filter((p) => p.is_critical && p.played_move != null)
+    .map((p) => ({
+      ply: p.ply,
+      move: p.played_move!,
+      label: p.label,
+      hasExplanation: items.some((item) => plyOf(item) === p.ply),
+      isGenerating: generating === String(p.ply),
+    }));
+
   return (
     <section
       className="rounded-xl border border-slate-200 bg-white p-4"
@@ -98,6 +158,32 @@ export function ExplanationPanel({
         <p role="alert" className="mt-2 text-sm text-red-700" data-testid="explanation-error">
           {error}
         </p>
+      )}
+
+      {criticalWithButtons.length > 0 && (
+        <div className="mt-3">
+          <h3 className="text-sm font-semibold text-slate-700">Critical moments</h3>
+          <ul className="mt-2 flex flex-wrap gap-2" aria-label="Critical moment actions">
+            {criticalWithButtons.map(({ ply, move, label, hasExplanation, isGenerating }) => (
+              <li key={ply}>
+                <button
+                  type="button"
+                  className={`rounded border px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-blue-700 ${
+                    hasExplanation
+                      ? "border-emerald-400 bg-emerald-50 text-emerald-900"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                  data-testid={`explain-ply-${ply}`}
+                  onClick={() => onSelectPly(ply)}
+                  disabled={isGenerating}
+                >
+                  {isGenerating ? "Generating…" : hasExplanation ? "View" : "Explain"}
+                  {` ply ${ply} (${move}, ${label})`}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <ul className="mt-3 flex flex-wrap gap-2" aria-label="Explanation statuses">
@@ -183,6 +269,13 @@ export function ExplanationPanel({
                   )}
                 </div>
               )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <h3 className="text-sm font-semibold text-slate-700">Plain-language explanation</h3>
+            <div className="mt-2 whitespace-pre-wrap text-sm text-slate-700" data-testid="explanation-plain">
+              {buildPlainLanguageExplanation(selectedFacts, coaching)}
             </div>
           </div>
 
