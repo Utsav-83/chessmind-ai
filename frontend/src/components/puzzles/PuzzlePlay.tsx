@@ -121,6 +121,7 @@ export function PuzzlesPage() {
           setPhase("solved");
           setFeedback("Correct — puzzle solved.");
           setStatus(`Solved in ${durationMs()} ms · hints ${attempt.hints_used}`);
+          setHint("");
           return;
         }
 
@@ -130,6 +131,7 @@ export function PuzzlesPage() {
           setPhase("gave_up");
           setFeedback("Solution revealed after give-up.");
           setStatus("Gave up — solution shown.");
+          setHint("");
           return;
         }
 
@@ -160,8 +162,10 @@ export function PuzzlesPage() {
         setSubmitted([]);
         if (puzzle) setFen(puzzle.fen);
         setFeedback("Incorrect move. Attempt recorded — try another move.");
+        setHint("");
       } catch (cause) {
         setFeedback(cause instanceof ApiError ? cause.message : "Attempt could not be submitted.");
+        setHint("");
       }
     },
     [fen, hintCount, puzzle],
@@ -198,15 +202,17 @@ export function PuzzlesPage() {
   }
 
   async function requestHint() {
-    if (!puzzle || phase !== "playing" || hintCount >= 3) return;
+    if (!puzzle || phase !== "playing") return;
     try {
-      const reply = await api<Hint>(`/api/v1/puzzles/${puzzle.id}/hint`, { method: "POST" });
+      const reply = await api<Hint>(`/api/v1/puzzles/${puzzle.id}/hint`, {
+        method: "POST",
+        body: JSON.stringify({ submitted_moves: submitted }),
+      });
       if (reply) {
         setHint(reply.hint);
         setHintCount(reply.hints_used);
       } else {
-        setHint("No more hints. Use Show solution.");
-        setHintCount(3);
+        setHint("No more hints for this move.");
       }
     } catch (cause) {
       setFeedback(cause instanceof ApiError ? cause.message : "Hint unavailable.");
@@ -358,7 +364,7 @@ export function PuzzlesPage() {
               onClick={() => void requestHint()}
               disabled={phase !== "playing" || hintCount >= 3}
             >
-              {hintCount >= 3 ? "No more hints. Use Show solution." : `Hint (${hintCount}/3)`}
+              {hint ? "No more hints for this move." : `Hint (${hintCount} used)`}
             </button>
             <button
               type="button"

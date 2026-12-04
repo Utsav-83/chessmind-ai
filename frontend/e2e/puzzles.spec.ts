@@ -71,9 +71,9 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("Play from");
   await expect(page.getByTestId("puzzle-hint-text")).toContainText(" to ");
 
-  // After 3 hints, button should be disabled and show "No more hints"
+  // After 3 hints, button should be disabled and show "No more hints for this move"
   await expect(page.getByTestId("puzzle-hint")).toBeDisabled();
-  await expect(page.getByTestId("puzzle-hint")).toContainText("No more hints. Use Show solution.");
+  await expect(page.getByTestId("puzzle-hint")).toContainText("No more hints for this move");
 
   await page.getByTestId("puzzle-move-input").fill("a1a8");
   await page.getByTestId("puzzle-move-submit").click();

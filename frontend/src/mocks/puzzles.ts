@@ -789,9 +789,13 @@ const catalog: CatalogEntry[] = [
 const published = catalog.filter((item) => item.puzzle.verification_status === "verified");
 
 const hintCounts = new Map<string, number>();
+const themeGiven = new Set<string>(); // puzzle IDs that have received theme hint
+const moveHintLevels = new Map<string, number>(); // "puzzleId:moveIndex" -> level (0=none yet, 1=piece given, 2=square given, 3=done)
 
 export function resetHintCounts(): void {
   hintCounts.clear();
+  themeGiven.clear();
+  moveHintLevels.clear();
 }
 
 export function stripSolution(puzzle: Puzzle & { solution_json?: unknown }): Puzzle {
@@ -835,32 +839,101 @@ export function findPuzzle(id: string): CatalogEntry | null {
   return catalog.find((item) => item.puzzle.id === id) ?? null;
 }
 
-export function puzzleHint(puzzleId: string): { hint: string; hints_used: number; hint_level: "theme" | "from_square" } | null {
+export function puzzleHint(puzzleId: string, submittedMoves: string[] = []): { hint: string; hints_used: number; hint_level: "theme" | "from_square" } | null {
   const found = findPuzzle(puzzleId);
   if (!found || found.puzzle.verification_status !== "verified") return null;
-  const used = hintCounts.get(puzzleId) ?? 0;
-  if (used >= 3) {
-    return null; // Cap at 3 hints
+
+  const solverMoves = found.solution.solver_moves;
+  const engineReplies = found.solution.engine_replies;
+
+  // Validate submittedMoves is a prefix of solverMoves
+  const isPrefix = submittedMoves.length <= solverMoves.length &&
+    submittedMoves.every((move, index) => move === solverMoves[index]);
+
+  // If submittedMoves is not a valid prefix, treat as no moves submitted
+  const validSubmittedMoves = isPrefix ? submittedMoves : [];
+
+  const moveIndex = validSubmittedMoves.length;
+  if (moveIndex >= solverMoves.length) {
+    return null; // All moves already played
   }
-  const first = found.solution.solver_moves[0];
-  const hints_used = used + 1;
-  hintCounts.set(puzzleId, hints_used);
-  if (used === 0) {
-    return { hint: `Theme: ${found.puzzle.theme.replaceAll("_", " ")}`, hints_used, hint_level: "theme" };
+
+  const nextMove = solverMoves[validSubmittedMoves.length];
+  const fromSquare = nextMove.slice(0, 2);
+  const toSquare = nextMove.slice(2, 4);
+
+  // Build board by replaying submitted moves and engine replies
+  const chess = new Chess(found.puzzle.fen);
+  for (let i = 0; i < validSubmittedMoves.length; i++) {
+    const move = validSubmittedMoves[i];
+    chess.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move.slice(4) || undefined });
+    // Apply engine reply if exists and there are more solver moves
+    if (i < solverMoves.length - 1) {
+      const reply = engineReplies[validSubmittedMoves[i]];
+      if (reply) {
+        chess.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply.slice(4) || undefined });
+      }
+    }
   }
-  if (used === 1) {
-    const piece = first.slice(0, 1).toUpperCase(); // piece letter (P, N, B, R, Q, K) - pawn has no letter in SAN but UCI uses from-square
-    const fromSquare = first.slice(0, 2);
-    // Figure out piece name from UCI move
-    const pieceNames: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
-    const pieceChar = first.slice(4) || "p"; // promotion char or default pawn
-    const pieceName = pieceNames[pieceChar.toLowerCase()] || "piece";
-    return { hint: `Move the ${pieceName} on ${fromSquare}`, hints_used, hint_level: "from_square" };
+
+  // Get piece at fromSquare from replayed board
+  const piece = chess.get(fromSquare as import("chess.js").Square);
+  const pieceNames: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+  const pieceType = piece?.type ?? "p";
+  const pieceName = pieceNames[pieceType] ?? "piece";
+
+  // Get hint state for this puzzle
+  const totalHintsUsed = hintCounts.get(puzzleId) ?? 0;
+  const moveHintKey = `${puzzleId}:${validSubmittedMoves.length}`;
+  const moveHintsUsed = moveHintLevels.get(moveHintKey) ?? 0;
+
+  let hint: string;
+  let hintLevel: "theme" | "from_square" = "theme";
+
+  if (validSubmittedMoves.length === 0) {
+    // First move (no moves submitted yet): theme, piece, square, null
+    if (!themeGiven.has(puzzleId)) {
+      // First hint ever: theme
+      hint = `Theme: ${found.puzzle.theme.replaceAll("_", " ")}`;
+      hintLevel = "theme";
+      themeGiven.add(puzzleId);
+    } else if (moveHintsUsed === 0) {
+      // Second hint: piece on from-square
+      hint = `Move the ${pieceName} on ${fromSquare}`;
+      hintLevel = "from_square";
+      moveHintLevels.set(moveHintKey, 1);
+    } else if (moveHintsUsed === 1) {
+      // Third hint: from and to square
+      hint = `Play from ${fromSquare} to ${toSquare}.`;
+      hintLevel = "from_square";
+      moveHintLevels.set(moveHintKey, 2);
+    } else {
+      // Fourth hint and beyond: null (capped at 3 total hints for first move)
+      return null;
+    }
+  } else {
+    // Later moves (submittedMoves is a valid prefix): piece, square, null (no theme)
+    if (moveHintsUsed === 0) {
+      // First hint for this move: piece
+      hint = `Move the ${pieceName} on ${fromSquare}`;
+      hintLevel = "from_square";
+      moveHintLevels.set(moveHintKey, 1);
+    } else if (moveHintsUsed === 1) {
+      // Second hint for this move: square
+      hint = `Play from ${fromSquare} to ${toSquare}.`;
+      hintLevel = "from_square";
+      moveHintLevels.set(moveHintKey, 2);
+    } else {
+      // Third hint for this move: null
+      return null;
+    }
   }
-  // used === 2: reveal the full next move (from and to)
-  const fromSquare = first.slice(0, 2);
-  const toSquare = first.slice(2, 4);
-  return { hint: `Play from ${fromSquare} to ${toSquare}.`, hints_used, hint_level: "from_square" };
+
+  // Update total hints used counter
+  hintCounts.set(puzzleId, totalHintsUsed + 1);
+  const newTotalHintsUsed = hintCounts.get(puzzleId) ?? 0;
+
+  return { hint, hints_used: newTotalHintsUsed, hint_level: hintLevel };
 }
 
 export function hintsUsed(puzzleId: string): number {

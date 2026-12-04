@@ -337,7 +337,14 @@ export const mockHandler = http.all("*/api/v1/*", async ({ request }) => {
   }
   const hintMatch = path.match(/\/puzzles\/([^/]+)\/hint$/);
   if (hintMatch && request.method === "POST") {
-    const hint = puzzleHint(hintMatch[1]);
+    let submittedMoves: string[] = [];
+    try {
+      const body = await request.json() as { submitted_moves?: string[] };
+      submittedMoves = Array.isArray(body.submitted_moves) ? body.submitted_moves : [];
+    } catch {
+      submittedMoves = [];
+    }
+    const hint = puzzleHint(hintMatch[1], submittedMoves);
     return hint ? json(hint) : errorJson("NOT_FOUND", "Puzzle not found.", 404);
   }
   const attemptMatch = path.match(/\/puzzles\/([^/]+)\/attempts$/);
