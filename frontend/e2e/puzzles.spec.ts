@@ -71,16 +71,16 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
   await expect(page.getByTestId("puzzle-hint-text")).toContainText("Play from");
   await expect(page.getByTestId("puzzle-hint-text")).toContainText(" to ");
 
-  // After 3 hints, button should be disabled and show "No more hints for this move"
+  // After 3 hints, button should be disabled and "No more hints for this move" line appears
   await expect(page.getByTestId("puzzle-hint")).toBeDisabled();
-  await expect(page.getByTestId("puzzle-hint")).toContainText("No more hints for this move");
+  await expect(page.getByTestId("puzzle-hint-exhausted")).toContainText("No more hints for this move");
 
   await page.getByTestId("puzzle-move-input").fill("a1a8");
   await page.getByTestId("puzzle-move-submit").click();
 
   await expect(page.getByTestId("puzzle-feedback")).toContainText("solved", { timeout: 10_000 });
   await expect(page.getByTestId("puzzle-hints-used")).toHaveText("3");
-  await expect(page.getByTestId("puzzle-solution")).toContainText("a1a8");
+  await expect(page.getByTestId("puzzle-solution")).toContainText("Ra8#");
 });
 
 test("FR-13 no response before completion contains the solution", async ({ page }) => {
@@ -199,4 +199,98 @@ test("NFR-10 axe-core reports no critical or serious violations on puzzles", asy
   const results = await new AxeBuilder({ page }).analyze();
   const blocking = results.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious");
   expect(blocking, JSON.stringify(blocking, null, 2)).toEqual([]);
+});
+
+test("FR-13 puzzle ...0007 full line with drag-drop promotion", async ({ page }) => {
+  await registerFresh(page);
+  await openPuzzles(page);
+
+  // Navigate to puzzle ...0007 by cycling through puzzles until we find it
+  // Theme is "pin", difficulty "hard"
+  let found = false;
+  for (let i = 0; i < 20 && !found; i++) {
+    const theme = page.getByTestId("puzzle-theme");
+    await expect(theme).toBeVisible({ timeout: 5000 });
+    const themeText = await theme.textContent();
+    if (themeText?.includes("pin") && themeText?.includes("hard")) {
+      found = true;
+      break;
+    }
+    await page.getByTestId("puzzle-next").click();
+  }
+  expect(found).toBeTruthy();
+
+  // Move 1: e6e7 (white pawn from e6 to e7) - drag from e6 to e7
+  await page.getByTestId("puzzle-board").locator('[data-square="e6"] [data-piece="wP"]').dragTo(page.getByTestId("puzzle-board").locator('[data-square="e7"]'));
+  await expect(page.getByTestId("puzzle-feedback")).toContainText("Engine replied h8g8", { timeout: 10_000 });
+  await expect(page.getByTestId("puzzle-board").locator('[data-square="g8"] [data-piece="bK"]')).toBeVisible({ timeout: 5_000 });
+
+  // Move 2: b2f6 (white queen from b2 to f6) - drag from b2 to f6
+  await page.getByTestId("puzzle-board").locator('[data-square="b2"] [data-piece="wQ"]').dragTo(page.getByTestId("puzzle-board").locator('[data-square="f6"]'));
+  await expect(page.getByTestId("puzzle-feedback")).toContainText("Engine replied f8f6", { timeout: 10_000 });
+  await expect(page.getByTestId("puzzle-board").locator('[data-square="f6"] [data-piece="bR"]')).toBeVisible({ timeout: 5_000 });
+
+  // Move 3: e7e8q (white pawn from e7 to e8 with promotion to queen) - drag from e7 to e8
+  await page.getByTestId("puzzle-board").locator('[data-square="e7"] [data-piece="wP"]').dragTo(page.getByTestId("puzzle-board").locator('[data-square="e8"]'));
+  await expect(page.getByTestId("puzzle-feedback")).toContainText("solved", { timeout: 10_000 });
+
+  // Verify the solution is shown with SAN
+  await expect(page.getByTestId("puzzle-solution")).toContainText("e8=Q");
+});
+
+test("FR-13 hint label shows 'Hint (1 used)' and button enabled after one hint", async ({ page }) => {
+  await registerFresh(page);
+  await openPuzzles(page);
+
+  // Click hint once
+  const [res1] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("hint")),
+    page.getByTestId("puzzle-hint").click(),
+  ]);
+  expect(res1.ok()).toBeTruthy();
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("Theme:");
+
+  // Button should show "Hint (1 used)" and be enabled
+  await expect(page.getByTestId("puzzle-hint")).toBeEnabled();
+  await expect(page.getByTestId("puzzle-hint")).toContainText("Hint (1 used)", { timeout: 5000 });
+});
+
+test("FR-13 hints available again after correct first move on multi-move puzzle", async ({ page }) => {
+  await registerFresh(page);
+  await openPuzzles(page);
+
+  // The first puzzle is back-rank mate (1 move), skip to multi-move
+  await page.getByTestId("puzzle-next").click();
+  
+  const theme = page.getByTestId("puzzle-theme");
+  await expect(theme).toContainText(/mate in n/i, { timeout: 10_000 });
+
+  // Take theme hint
+  await page.getByTestId("puzzle-hint").click();
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("Theme:");
+
+  // Take piece hint
+  await page.getByTestId("puzzle-hint").click();
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("Move the");
+
+  // Take square hint
+  await page.getByTestId("puzzle-hint").click();
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("Play from");
+
+  // Submit first move (Nf6+)
+  await page.getByTestId("puzzle-move-input").fill("Nf6+");
+  await page.getByTestId("puzzle-move-submit").click();
+  await expect(page.getByTestId("puzzle-feedback")).toContainText("Engine replied", { timeout: 10_000 });
+
+  // Now hints should be available again for the second move
+  await expect(page.getByTestId("puzzle-hint")).toBeEnabled();
+  await expect(page.getByTestId("puzzle-hint")).toContainText("Hint (");
+
+  // Click hint - should get piece hint for second move
+  const [res1] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("hint")),
+    page.getByTestId("puzzle-hint").click(),
+  ]);
+  expect(res1.ok()).toBeTruthy();
+  await expect(page.getByTestId("puzzle-hint-text")).toContainText("Move the queen", { timeout: 5000 });
 });

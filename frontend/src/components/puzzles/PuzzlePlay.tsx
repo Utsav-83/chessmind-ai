@@ -12,12 +12,63 @@ type Hint = components["responses"]["Hint"]["content"]["application/json"];
 
 type Phase = "playing" | "solved" | "failed" | "gave_up" | "waiting_engine";
 
-function isUci(value: string): boolean {
+export function isUci(value: string): boolean {
   return /^[a-h][1-8][a-h][1-8][nbrqk]?$/.test(value);
 }
 
-function toUci(move: Move): string {
+export function toUci(move: Move): string {
   return `${move.from}${move.to}${move.promotion ?? ""}`;
+}
+
+export function uciFromDrop(source: Square, target: Square, piece: string): string {
+  // piece is like "wp", "wN", "bK" etc. — second char is piece type (p/n/b/r/q/k)
+  const pieceType = piece.length >= 2 ? piece[1].toLowerCase() : "";
+  const isPawn = pieceType === "p";
+  const targetRank = target[1];
+  const promotionRank = piece[0] === "w" ? "8" : "1";
+  if (isPawn && targetRank === promotionRank) {
+    return `${source}${target}q`;
+  }
+  return `${source}${target}`;
+}
+
+export function buildSanFromSolution(fen: string, solverMoves: string[], engineReplies: Record<string, string>): string[] {
+  const chess = new Chess(fen);
+  const sanMoves: string[] = [];
+  let moveNumber = 1;
+
+  for (let i = 0; i < solverMoves.length; i++) {
+    const solverMove = solverMoves[i];
+    const from = solverMove.slice(0, 2);
+    const to = solverMove.slice(2, 4);
+    const promotion = solverMove.slice(4) || undefined;
+
+    // White's move (solver)
+    const move = chess.move({ from, to, promotion });
+    if (move) {
+      const prefix = i % 2 === 0 ? `${moveNumber}. ` : "";
+      sanMoves.push(`${prefix}${move.san}`);
+      if (i % 2 === 1) moveNumber++;
+    }
+
+    // Engine reply (black's move) if not the last solver move
+    if (i < solverMoves.length - 1) {
+      const canonical = `${move?.from}${move?.to}${move?.promotion ?? ""}`;
+      const reply = engineReplies[canonical];
+      if (reply) {
+        const rFrom = reply.slice(0, 2);
+        const rTo = reply.slice(2, 4);
+        const rPromotion = reply.slice(4) || undefined;
+        const replyMove = chess.move({ from: rFrom, to: rTo, promotion: rPromotion });
+        if (replyMove) {
+          sanMoves.push(replyMove.san);
+          moveNumber++;
+        }
+      }
+    }
+  }
+
+  return sanMoves;
 }
 
 export function PuzzlesPage() {
@@ -28,6 +79,7 @@ export function PuzzlesPage() {
   const [feedback, setFeedback] = useState("");
   const [hint, setHint] = useState("");
   const [hintCount, setHintCount] = useState(0);
+  const [remainingHints, setRemainingHints] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState<string[]>([]);
   const [lastAttempt, setLastAttempt] = useState<Attempt | null>(null);
   const [solution, setSolution] = useState<string[]>([]);
@@ -54,6 +106,7 @@ export function PuzzlesPage() {
       setFeedback("");
       setHint("");
       setHintCount(0);
+      setRemainingHints(null);
       submittedRef.current = [];
       setSubmitted([]);
       setLastAttempt(null);
@@ -116,22 +169,26 @@ export function PuzzlesPage() {
         const serverStatus = attempt.status ?? (attempt.is_correct ? "correct" : "incorrect");
 
         if (serverStatus === "correct") {
-          const sol = (attempt.solution_json as { solver_moves?: string[] } | undefined)?.solver_moves ?? [];
-          setSolution(sol);
+          const sol = (attempt.solution_json as { solver_moves?: string[]; engine_replies?: Record<string, string> } | undefined);
+          const sanMoves = buildSanFromSolution(puzzle.fen, sol?.solver_moves ?? [], sol?.engine_replies ?? {});
+          setSolution(sanMoves);
           setPhase("solved");
           setFeedback("Correct — puzzle solved.");
           setStatus(`Solved in ${durationMs()} ms · hints ${attempt.hints_used}`);
           setHint("");
+          setRemainingHints(null);
           return;
         }
 
         if (serverStatus === "gave_up") {
-          const sol = (attempt.solution_json as { solver_moves?: string[] } | undefined)?.solver_moves ?? [];
-          setSolution(sol);
+          const sol = (attempt.solution_json as { solver_moves?: string[]; engine_replies?: Record<string, string> } | undefined);
+          const sanMoves = buildSanFromSolution(puzzle.fen, sol?.solver_moves ?? [], sol?.engine_replies ?? {});
+          setSolution(sanMoves);
           setPhase("gave_up");
           setFeedback("Solution revealed after give-up.");
           setStatus("Gave up — solution shown.");
           setHint("");
+          setRemainingHints(null);
           return;
         }
 
@@ -145,15 +202,18 @@ export function PuzzlesPage() {
               setFeedback(`Engine replied ${reply}. Your move again.`);
               setStatus("Waiting for your next move.");
               setPhase("playing");
+              setRemainingHints(null);
               return;
             } catch {
               setFeedback("Engine reply could not be applied.");
               setPhase("playing");
+              setRemainingHints(null);
               return;
             }
           }
           setFeedback("Correct so far. Continue.");
           setPhase("playing");
+          setRemainingHints(null);
           return;
         }
 
@@ -163,9 +223,11 @@ export function PuzzlesPage() {
         if (puzzle) setFen(puzzle.fen);
         setFeedback("Incorrect move. Attempt recorded — try another move.");
         setHint("");
+        setRemainingHints(null);
       } catch (cause) {
         setFeedback(cause instanceof ApiError ? cause.message : "Attempt could not be submitted.");
         setHint("");
+        setRemainingHints(null);
       }
     },
     [fen, hintCount, puzzle],
@@ -173,9 +235,10 @@ export function PuzzlesPage() {
 
   function tryMove(uci: string): boolean {
     if (!puzzle || phase !== "playing") return false;
+    const promotion = uci.slice(4) ? uci.slice(4).toLowerCase() : undefined;
     const chess = new Chess(fen);
     try {
-      const preview = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4) || undefined });
+      const preview = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion });
       if (!preview) {
         setTextError("Illegal move.");
         setFeedback("Illegal move. Try again.");
@@ -193,7 +256,7 @@ export function PuzzlesPage() {
     setSubmitted(next);
     setTextError("");
     const board = new Chess(fen);
-    board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4) || undefined });
+    board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion });
     const boardFen = board.fen();
     setFen(boardFen);
     setPhase("waiting_engine");
@@ -204,15 +267,17 @@ export function PuzzlesPage() {
   async function requestHint() {
     if (!puzzle || phase !== "playing") return;
     try {
-      const reply = await api<Hint>(`/api/v1/puzzles/${puzzle.id}/hint`, {
+      const reply = await api<Hint & { remaining_for_move?: number }>(`/api/v1/puzzles/${puzzle.id}/hint`, {
         method: "POST",
         body: JSON.stringify({ submitted_moves: submitted }),
       });
       if (reply) {
         setHint(reply.hint);
         setHintCount(reply.hints_used);
+        setRemainingHints(reply.remaining_for_move ?? null);
       } else {
         setHint("No more hints for this move.");
+        setRemainingHints(0);
       }
     } catch (cause) {
       setFeedback(cause instanceof ApiError ? cause.message : "Hint unavailable.");
@@ -251,9 +316,11 @@ export function PuzzlesPage() {
   }
 
   const onPieceDrop = useCallback(
-    (source: Square, target: Square): boolean => {
+    (source: Square, target: Square, piece: string): boolean => {
       if (!puzzle || phase !== "playing") return false;
-      return tryMove(`${source}${target}`);
+      const boardPiece = new Chess(fen).get(source);
+      const dropPiece = boardPiece?.type === "p" ? `${boardPiece.color}p` : piece;
+      return tryMove(uciFromDrop(source, target, dropPiece));
     },
     [fen, phase, puzzle, submitted],
   );
@@ -295,6 +362,7 @@ export function PuzzlesPage() {
               position={fen}
               onPieceDrop={onPieceDrop}
               arePiecesDraggable={phase === "playing"}
+              autoPromoteToQueen
               boardWidth={480}
               animationDuration={150}
             />
@@ -362,9 +430,9 @@ export function PuzzlesPage() {
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-60"
               data-testid="puzzle-hint"
               onClick={() => void requestHint()}
-              disabled={phase !== "playing" || hintCount >= 3}
+              disabled={phase !== "playing" || remainingHints === 0}
             >
-              {hint ? "No more hints for this move." : `Hint (${hintCount} used)`}
+              {"Hint (" + hintCount + " used)"}
             </button>
             <button
               type="button"
@@ -388,6 +456,11 @@ export function PuzzlesPage() {
           {hint && (
             <p className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950" data-testid="puzzle-hint-text">
               {hint}
+            </p>
+          )}
+          {remainingHints === 0 && (
+            <p className="mt-2 text-sm text-amber-700" data-testid="puzzle-hint-exhausted">
+              No more hints for this move.
             </p>
           )}
           {status && (

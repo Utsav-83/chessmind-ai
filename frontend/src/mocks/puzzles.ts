@@ -839,7 +839,7 @@ export function findPuzzle(id: string): CatalogEntry | null {
   return catalog.find((item) => item.puzzle.id === id) ?? null;
 }
 
-export function puzzleHint(puzzleId: string, submittedMoves: string[] = []): { hint: string; hints_used: number; hint_level: "theme" | "from_square" } | null {
+export function puzzleHint(puzzleId: string, submittedMoves: string[] = []): { hint: string; hints_used: number; hint_level: "theme" | "from_square"; remaining_for_move: number } | null {
   const found = findPuzzle(puzzleId);
   if (!found || found.puzzle.verification_status !== "verified") return null;
 
@@ -889,42 +889,48 @@ export function puzzleHint(puzzleId: string, submittedMoves: string[] = []): { h
 
   let hint: string;
   let hintLevel: "theme" | "from_square" = "theme";
+  let remainingForMove: number;
 
   if (validSubmittedMoves.length === 0) {
-    // First move (no moves submitted yet): theme, piece, square, null
+    // First move (no moves submitted yet): theme, piece, square (3 hints total)
     if (!themeGiven.has(puzzleId)) {
       // First hint ever: theme
       hint = `Theme: ${found.puzzle.theme.replaceAll("_", " ")}`;
       hintLevel = "theme";
       themeGiven.add(puzzleId);
+      remainingForMove = 2; // piece + square remain
     } else if (moveHintsUsed === 0) {
       // Second hint: piece on from-square
       hint = `Move the ${pieceName} on ${fromSquare}`;
       hintLevel = "from_square";
       moveHintLevels.set(moveHintKey, 1);
+      remainingForMove = 1; // square remains
     } else if (moveHintsUsed === 1) {
       // Third hint: from and to square
       hint = `Play from ${fromSquare} to ${toSquare}.`;
       hintLevel = "from_square";
       moveHintLevels.set(moveHintKey, 2);
+      remainingForMove = 0;
     } else {
-      // Fourth hint and beyond: null (capped at 3 total hints for first move)
+      // No more hints for this move
       return null;
     }
   } else {
-    // Later moves (submittedMoves is a valid prefix): piece, square, null (no theme)
+    // Later moves (submittedMoves is a valid prefix): piece, square (2 hints total)
     if (moveHintsUsed === 0) {
       // First hint for this move: piece
       hint = `Move the ${pieceName} on ${fromSquare}`;
       hintLevel = "from_square";
       moveHintLevels.set(moveHintKey, 1);
+      remainingForMove = 1; // square remains
     } else if (moveHintsUsed === 1) {
       // Second hint for this move: square
       hint = `Play from ${fromSquare} to ${toSquare}.`;
       hintLevel = "from_square";
       moveHintLevels.set(moveHintKey, 2);
+      remainingForMove = 0;
     } else {
-      // Third hint for this move: null
+      // No more hints for this move
       return null;
     }
   }
@@ -933,7 +939,7 @@ export function puzzleHint(puzzleId: string, submittedMoves: string[] = []): { h
   hintCounts.set(puzzleId, totalHintsUsed + 1);
   const newTotalHintsUsed = hintCounts.get(puzzleId) ?? 0;
 
-  return { hint, hints_used: newTotalHintsUsed, hint_level: hintLevel };
+  return { hint, hints_used: newTotalHintsUsed, hint_level: hintLevel, remaining_for_move: remainingForMove };
 }
 
 export function hintsUsed(puzzleId: string): number {

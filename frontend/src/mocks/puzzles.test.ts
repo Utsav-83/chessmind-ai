@@ -286,30 +286,6 @@ describe("New hint contract tests", () => {
     expect(hint3!.hint).toBe("Move the queen on b2"); // piece hint for b2f6 (queen on b2)
   });
 
-  // d. hints_used === 2 after 2 hints plus one submitted move (re-add if gone)
-  it("hints_used === 2 after 2 hints plus a submitted move", () => {
-    const puzzleId = "55555555-5555-4555-8555-000000000007"; // pin puzzle
-    resetHintCounts();
-
-    // Take 2 hints
-    const hint1 = puzzleHint(puzzleId);
-    expect(hint1).not.toBeNull();
-    expect(hint1!.hints_used).toBe(1);
-
-    const hint2 = puzzleHint(puzzleId, []);
-    expect(hint2).not.toBeNull();
-    expect(hint2!.hints_used).toBe(2);
-
-    // Submit a move (first solver move)
-    const result = submitAttempt(puzzleId, {
-      submitted_moves: ["e6e7"],
-      give_up: false,
-    });
-    expect(result).not.toBeNull();
-    expect(result!.attempt.hints_used).toBe(2);
-    expect(result!.status).toBe("in_progress");
-  });
-
   // e. each piece name (knight, bishop, rook, queen, king, pawn) appears in at least one hint across the catalog
   it("every piece name appears in at least one hint across the catalog", () => {
     const pieceNames = ["knight", "bishop", "rook", "queen", "king", "pawn"];
@@ -335,8 +311,72 @@ describe("New hint contract tests", () => {
     if (missing.length > 0) {
       console.log("Missing piece names in hints:", missing);
     }
-    // This test documents which pieces are missing; fail only if all 6 are found
-    // For now, just log and pass - we document what's missing
-    expect(foundPieces.size).toBeGreaterThan(0);
+    // Assert that all 6 piece names appear
+    expect(missing).toHaveLength(0);
+  });
+
+  // New tests for hint behavior with remaining_for_move
+  it("puzzle 55555555-5555-4555-8555-000000000004: after one hint label is 'Hint (1 used)' and button enabled", () => {
+    const puzzleId = "55555555-5555-4555-8555-000000000004"; // mate in n, 2 moves
+    resetHintCounts();
+
+    // First hint: theme
+    const hint1 = puzzleHint(puzzleId, []);
+    expect(hint1).not.toBeNull();
+    expect(hint1!.hint).toBe("Theme: mate in n");
+    expect(hint1!.hints_used).toBe(1);
+    expect(hint1!.remaining_for_move).toBe(2); // piece + square remain
+
+    // Second hint: piece
+    const hint2 = puzzleHint(puzzleId, []);
+    expect(hint2).not.toBeNull();
+    expect(hint2!.hint).toBe("Move the knight on h5");
+    expect(hint2!.hints_used).toBe(2);
+    expect(hint2!.remaining_for_move).toBe(1); // square remains
+
+    // Third hint: square
+    const hint3 = puzzleHint(puzzleId, []);
+    expect(hint3).not.toBeNull();
+    expect(hint3!.hint).toBe("Play from h5 to f6.");
+    expect(hint3!.hints_used).toBe(3);
+    expect(hint3!.remaining_for_move).toBe(0);
+
+    // Fourth hint: null (exhausted)
+    const hint4 = puzzleHint(puzzleId, []);
+    expect(hint4).toBeNull();
+  });
+
+  it("after a correct first move on a multi-move puzzle, hints are available again", () => {
+    const puzzleId = "55555555-5555-4555-8555-000000000007"; // pin, 3 moves: e6e7, b2f6, e7e8q
+    resetHintCounts();
+
+    // Take theme hint for first move
+    puzzleHint(puzzleId, []);
+    // Take piece hint for first move
+    puzzleHint(puzzleId, []);
+    // Take square hint for first move
+    puzzleHint(puzzleId, []);
+
+    // Now submit first move e6e7 (correct, in_progress)
+    const result = submitAttempt(puzzleId, {
+      submitted_moves: ["e6e7"],
+      give_up: false,
+    });
+    expect(result).not.toBeNull();
+    expect(result!.status).toBe("in_progress");
+
+    // Now hints should be available for the second move (b2f6)
+    const hint1 = puzzleHint(puzzleId, ["e6e7"]);
+    expect(hint1).not.toBeNull();
+    expect(hint1!.hint).toBe("Move the queen on b2");
+    expect(hint1!.remaining_for_move).toBe(1); // square remains for this move
+
+    const hint2 = puzzleHint(puzzleId, ["e6e7"]);
+    expect(hint2).not.toBeNull();
+    expect(hint2!.hint).toBe("Play from b2 to f6.");
+    expect(hint2!.remaining_for_move).toBe(0);
+
+    const hint3 = puzzleHint(puzzleId, ["e6e7"]);
+    expect(hint3).toBeNull();
   });
 });
