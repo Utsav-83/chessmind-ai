@@ -14,7 +14,7 @@ export const mockResponses: { schema: string; value: unknown }[] = [
   { schema: "Health", value: { status: "ok", database: "mock", worker_heartbeat_age_seconds: 3 } },
   { schema: "Me", value: { user } },
   { schema: "Game", value: games[0] },
-  { schema: "GamePage", value: { items: games, pagination: { page: 1, page_size: 20, total: 2 } } },
+  { schema: "GamePage", value: { items: games, pagination: { page: 1, page_size: 20, total: games.length } } },
   { schema: "Job", value: job },
   { schema: "PositionList", value: positions },
   { schema: "ExplanationPage", value: { items: [{ id: "66666666-6666-4666-8666-666666666666", position_analysis_id: positions[0].id, model_name: "MOCK Coach", prompt_version: "mock-v1", explanation_json: fixtureExplanationJson, validation_status: "mock_valid" }], pagination: { page: 1, page_size: 20, total: 1 } } },
