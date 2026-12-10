@@ -1,3 +1,84 @@
 @import "tailwindcss";
 :root{color-scheme:light}body{margin:0;background:#f7f8fb;color:#172033;font-family:Arial,Helvetica,sans-serif}a{text-decoration:none}button{cursor:pointer}
 :focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+
+@theme {
+  --color-page: var(--bg-page);
+  --color-sidebar: var(--bg-sidebar);
+  --color-card: var(--bg-card);
+  --color-raised: var(--bg-raised);
+  --color-hoverbg: var(--bg-hover);
+  --color-line: var(--border);
+  --color-primary: var(--text-primary);
+  --color-muted: var(--text-muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-pressed: var(--accent-pressed);
+  --color-accent-text: var(--accent-text);
+
+  --color-move-best: var(--move-best);
+  --color-move-good: var(--move-good);
+  --color-move-inaccuracy: var(--move-inaccuracy);
+  --color-move-mistake: var(--move-mistake);
+  --color-move-blunder: var(--move-blunder);
+
+  --color-board-light: var(--board-light);
+  --color-board-dark: var(--board-dark);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-display: Space Grotesk, Inter, sans-serif;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+}
+
+.newui {
+  /* Dark theme (default) */
+  --bg-page: #211f1c;
+  --bg-sidebar: #1b1a17;
+  --bg-card: #2b2926;
+  --bg-raised: #33302c;
+  --bg-hover: #34312d;
+  --border: #3f3b36;
+
+  --text-primary: #edebe8;
+  --text-muted: #b5b0a8;
+
+  --accent: #81b64c;
+  --accent-hover: #8ec457;
+  --accent-pressed: #5e8a38;
+  --accent-text: #10200a;
+
+  --move-best: #a6d87a;
+  --move-good: #8fc7a3;
+  --move-inaccuracy: #ffd166;
+  --move-mistake: #ffa45c;
+  --move-blunder: #ff8a80;
+
+  --board-light: #f0d9b5;
+  --board-dark: #b58863;
+
+  --success: #8fc7a3;
+  --warning: #ffd166;
+  --error: #ff8a80;
+
+  @media (prefers-color-scheme: light) {
+    --bg-page: #f4f2ee;
+    --bg-sidebar: #ecebe6;
+    --bg-card: #ffffff;
+    --bg-raised: #f0eee9;
+    --bg-hover: #e8e6e0;
+    --border: #d8d4cd;
+
+    --text-primary: #26241f;
+    --text-muted: #6b675f;
+
+    --board-light: #e8d7b8;
+    --board-dark: #a97f56;
+  }
+}
