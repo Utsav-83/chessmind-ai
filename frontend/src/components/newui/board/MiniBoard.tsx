@@ -1,4 +1,5 @@
 import { BOARD_THEMES, type BoardTheme } from './ChessBoard';
+import { PieceSvg, type PieceKey } from './pieces';
 
 interface MiniBoardProps {
   fen: string;
@@ -40,15 +41,9 @@ export function MiniBoard({ fen, orientation = 'white', theme = 'brown', classNa
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: 15,
-                lineHeight: 1,
-                color: piece === piece?.toUpperCase() ? '#fff' : '#000',
-                textShadow: piece && piece === piece.toUpperCase()
-                  ? '0 0 1px #000, 0.5px 0.5px 0 rgba(0,0,0,0.5)'
-                  : 'none',
               }}
             >
-              {piece && GLYPHS[piece.toLowerCase()]}
+              {piece && <PieceSvg piece={piece as PieceKey} style={{ width: '100%', height: '100%' }} />}
             </div>
           );
         })
@@ -57,6 +52,4 @@ export function MiniBoard({ fen, orientation = 'white', theme = 'brown', classNa
   );
 }
 
-const GLYPHS: Record<string, string> = {
-  p: '\u265F', n: '\u265E', b: '\u265D', r: '\u265C', q: '\u265B', k: '\u265A',
-};
+

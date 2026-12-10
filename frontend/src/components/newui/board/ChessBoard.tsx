@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, Square } from 'chess.js';
+import { PieceSvg, type PieceKey } from './pieces';
 
 export type BoardTheme = 'brown' | 'green' | 'blue' | 'grey';
 
@@ -42,15 +43,6 @@ function parseFenBoard(fen: string): (string | null)[][] {
     return cells;
   });
   return rows;
-}
-
-function pieceGlyph(piece: string): string {
-  const map: Record<string, string> = {
-    p: '\u265F', n: '\u265E', b: '\u265D', r: '\u265C', q: '\u265B', k: '\u265A',
-  };
-  const glyph = map[piece.toLowerCase()];
-  // White pieces: outline via text stroke effect using filled glyph with color
-  return glyph;
 }
 
 export function ChessBoard({
@@ -195,19 +187,7 @@ export function ChessBoard({
                   />
                 )}
                 {piece && (
-                  <span
-                    className="pointer-events-none flex h-full w-full items-center justify-center leading-none"
-                    style={{
-                      fontSize: 'min(9vw, 5.2rem)',
-                      color: piece === piece.toUpperCase() ? '#FFFFFF' : '#000000',
-                      textShadow:
-                        piece === piece.toUpperCase()
-                          ? '0 0 2px #000, 0 0 1px #000, -1px -1px 0 rgba(0,0,0,0.4), 1px -1px 0 rgba(0,0,0,0.4), -1px 1px 0 rgba(0,0,0,0.4), 1px 1px 0 rgba(0,0,0,0.4)'
-                          : '0 0 1px rgba(255,255,255,0.3)',
-                    }}
-                  >
-                    {pieceGlyph(piece)}
-                  </span>
+                  <PieceSvg piece={piece as PieceKey} />
                 )}
                 {isLegal && !isCapture && (
                   <div
@@ -248,18 +228,22 @@ export function ChessBoard({
       {promotion && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60">
           <div className="flex flex-col gap-1 rounded-card bg-card p-2">
-            {['q', 'r', 'n', 'b'].map((p) => (
-              <button
-                key={p}
-                onClick={() => {
-                  onMove?.(promotion.from, promotion.to, p);
-                  setPromotion(null);
-                }}
-                className="rounded-sm p-2 text-4xl leading-none hover:bg-hoverbg"
-              >
-                {pieceGlyph(p)}
-              </button>
-            ))}
+            {['q', 'r', 'n', 'b'].map((p) => {
+                const pieceMap: Record<string, 'wQ' | 'wR' | 'wN' | 'wB'> = { q: 'wQ', r: 'wR', n: 'wN', b: 'wB' };
+                return (
+                  <button
+                    key={p}
+                    onClick={() => {
+                      onMove?.(promotion.from, promotion.to, p);
+                      setPromotion(null);
+                    }}
+                    className="rounded-sm p-2 leading-none hover:bg-hoverbg"
+                    style={{ width: 48, height: 48 }}
+                  >
+                    <PieceSvg piece={pieceMap[p]} />
+                  </button>
+                );
+              })}
             <button
               onClick={() => setPromotion(null)}
               className="rounded-sm p-1 text-xs text-muted hover:text-primary"

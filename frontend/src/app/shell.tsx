@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { useAuth } from "../auth/context";
 
 const navigation = [["Dashboard", "/"], ["Games", "/games"], ["Puzzles", "/puzzles"], ["Learning", "/learning"]] as const;
-const publicPaths = new Set(["/login", "/register"]);
+const publicPaths = new Set(["/login", "/register", "/ui-preview"]);
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const { user, ready, logout } = useAuth();

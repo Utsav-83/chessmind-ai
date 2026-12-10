@@ -16,5 +16,12 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     void start();
     return () => { active = false; };
   }, []);
-  return <>{mockedDomains.length > 0 && <aside className="sticky top-0 z-50 bg-amber-300 px-4 py-2 text-center text-sm font-bold text-amber-950">MOCK DATA: {mockedDomains.join(", ")}</aside>}{ready ? children : <div className="p-8">Loading…</div>}</>;
+  // Don't render children until MSW is ready to intercept requests
+  if (!ready) return <div className="p-8">Loading…</div>;
+  const badge = mockedDomains.length > 0 ? (
+    <aside className="sticky top-0 z-50 bg-amber-300 px-4 py-2 text-center text-sm font-bold text-amber-950">
+      MOCK DATA: {mockedDomains.join(", ")}
+    </aside>
+  ) : null;
+  return <>{badge}{children}</>;
 }
