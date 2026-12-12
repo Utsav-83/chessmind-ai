@@ -12,6 +12,7 @@ type Candidate = components["schemas"]["Candidate"];
 
 const cards = [
   ["Games", "/games", "Review games and engine analysis."],
+  ["Player Insights", "/insights", "Explore your results and practice key moves."],
   ["Puzzles", "/puzzles", "Practice verified positions."],
   ["Learning", "/learning", "See themes and progress over time."],
 ] as const;
@@ -401,7 +402,7 @@ export default function HomePage() {
         )}
       </section>
 
-      <section className="mt-6 grid gap-5 md:grid-cols-3">
+      <section className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(([title, href, description]) => (
           <Link className="rounded-card border border-line bg-card p-7 shadow-none hover:border-move-best/40" key={href} href={href}>
             <h2 className="text-xl font-semibold">{title}</h2>

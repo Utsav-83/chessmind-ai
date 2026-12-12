@@ -220,3 +220,9 @@
 - Known gaps: mobile interaction checked through browser emulation only.
 - New decision: D23.
 - Date: 2026-12-12
+
+- Prompt FR-14/FR-15, Player Insights.
+- Works: eight sections, selected PGNs, practice positions, linked-account controls and printable statistics.
+- Known gaps: live platform imports unverified. Coaching is statistical and training progress stays on this device.
+- New decision: D24.
+- Date: 2026-12-12

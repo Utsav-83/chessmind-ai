@@ -268,10 +268,10 @@ input::placeholder { color: var(--text-muted); opacity: .8; }
 }
 .auth-art::before { mask-image: none; background-size: 158px 158px; }
 .auth-art > div { max-width: 65%; height: auto !important; transform: rotate(-9deg); filter: drop-shadow(0 16px 8px #182b1e55); }
-@media (max-width: 910px) {
+@media (max-width: 1040px) {
   .container-row { flex-wrap: wrap; padding: 12px 0; }
   .site-header nav { order: 3; width: 100%; justify-content: space-between; }
-  .site-header nav a { justify-content: center; flex: 1; }
+  .site-header nav a { justify-content: center; flex: 1 1 auto; text-align: center; }
   .dashboard-grid { grid-template-columns: minmax(0,1fr); }
   .chess-art { height: 78%; right: 2%; }
 }
@@ -292,3 +292,5 @@ input::placeholder { color: var(--text-muted); opacity: .8; }
 .workspace progress::-webkit-progress-bar { background: var(--bg-page); border-radius: 5px; }
 .workspace progress::-webkit-progress-value { background: var(--accent); border-radius: 5px; }
 .workspace progress { appearance: none; }
+
+@media (max-width: 480px) { .site-header nav a { font-size: 11px; padding-inline: 0; } }

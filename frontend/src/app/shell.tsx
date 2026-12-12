@@ -4,11 +4,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/context";
 
-import { LayoutDashboard, Library, Puzzle, ChartNoAxesCombined, LogOut, Sun, Moon } from "lucide-react";
+import { LayoutDashboard, Library, ChartSpline, Puzzle, ChartNoAxesCombined, LogOut, Sun, Moon } from "lucide-react";
 import { PieceSvg } from "../components/newui/board/pieces";
 
-const icons = [LayoutDashboard, Library, Puzzle, ChartNoAxesCombined];
-const navigation = [["Dashboard", "/"], ["Games", "/games"], ["Puzzles", "/puzzles"], ["Learning", "/learning"]] as const;
+const icons = [LayoutDashboard, Library, ChartSpline, Puzzle, ChartNoAxesCombined];
+const navigation = [["Dashboard", "/"], ["Games", "/games"], ["Player Insights", "/insights"], ["Puzzles", "/puzzles"], ["Learning", "/learning"]] as const;
 const publicPaths = new Set(["/login", "/register", "/ui-preview"]);
 
 export function Shell({ children }: { children: React.ReactNode }) {
