@@ -4,6 +4,8 @@ import { Search, Printer, Grid2X2, ChartNoAxesCombined, BookOpen, Target, Calend
 import { mockedDomains } from "../../mocks/config";
 import { listAccounts, loadGames, platforms, syncPlayer, type Account, type RecordGame } from "./data";
 import { Panels, tabs, type Tab } from "./Panels";
+import { searchPlayer, type PublicPlayer } from "./search";
+import { PlayerResult } from "./PlayerResult";
 import "./insights.css";
 
 const demo = mockedDomains.includes("games") || mockedDomains.includes("integrations") || mockedDomains.includes("auth");
@@ -21,6 +23,9 @@ export default function InsightsPage() {
   const [search,setSearch]=useState(false);
   const [site,setSite]=useState<Account["platform"]>("chess_com");
   const [username,setUsername]=useState("");
+  const [live,setLive]=useState<PublicPlayer>();
+  const [searching,setSearching]=useState(false);
+  const [lookupError,setLookupError]=useState("");
   const current=useRef<AbortController|null>(null);
 
   async function load(which?:Account, sync?:{site:Account["platform"];name:string;until?:string;previousCount?:number}) {
@@ -52,6 +57,7 @@ export default function InsightsPage() {
       setFormat("");
       setTab("Overview");
       setSearch(false);
+      setLive(undefined);
     } catch (e) {
       if (!signal.aborted) setError(e instanceof Error?e.message:"Unable to load games.");
     } finally {
@@ -60,13 +66,36 @@ export default function InsightsPage() {
   }
   useEffect(()=>{void load();return ()=>current.current?.abort();},[]);
 
-  function lookup(event:FormEvent) {
+  const match = games.find(g => g.site===platforms[site] && g.player.toLowerCase()===username.trim().toLowerCase());
+  function resetLookup() {
+    setLive(undefined);
+    setLookupError("");
+  }
+
+  async function lookup(event: FormEvent) {
     event.preventDefault();
-    const name=username.trim();
-    if (!demo) {void load(undefined,{site,name});return;}
-    const match=games.find(g=>g.site===platforms[site]&&g.player.toLowerCase()===name.toLowerCase());
-    if (!match) {setError("Demo mode only includes the accounts shown below. Check your username and platform.");return;}
-    setPlatform(match.site);setFormat("");setTab("Overview");setSearch(false);setError("");
+    if (searching) return;
+    resetLookup();
+    setSearching(true);
+    try {
+      const result = await searchPlayer(site, username);
+      if ("error" in result) setLookupError(result.error);
+      else setLive(result.profile);
+    } catch {
+      setLookupError("Search was interrupted. Please try again.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function showLibrary() {
+    resetLookup();
+    setSearch(false);
+    if (match) {
+      setPlatform(match.site);
+      setFormat("");
+      setTab("Overview");
+    }
   }
 
   const available=games.filter(g=>!platform||g.site===platform);
@@ -76,24 +105,42 @@ export default function InsightsPage() {
   function go(t:Tab) {setTab(t);window.scrollTo(0,0);}
   return <div className="insights">
     <header className="pi-row"><div><h1>Player Insights</h1>
-      <p>{players||account?.username||"Chess.com & Lichess"} · {demo?"Selected PGNs only":"Imported games only"}</p></div>
+      <p>{search ? "Live public lookup · Chess.com and Lichess" :
+        (players || account?.username || "Chess.com & Lichess") + (demo ? " · Selected PGNs only" : " · Imported games only")}</p></div>
       <div className="pi-actions">
-        <button onClick={()=>{setSearch(!search);setError("");}} aria-expanded={search}><Search size={16}/>Find player</button>
-        <button disabled={!visible.length} onClick={()=>{go("Coach report");requestAnimationFrame(()=>window.print());}}><Printer size={16}/>Print report</button>
+        <button disabled={searching || !!busy} onClick={()=>{resetLookup();setSearch(!search);}} aria-expanded={search}>
+          <Search size={16}/>{search ? "Back to insights" : "Find player"}
+        </button>
+        {!search && <button disabled={!visible.length} onClick={()=>{go("Coach report");requestAnimationFrame(()=>window.print());}}><Printer size={16}/>Print report</button>}
       </div>
     </header>
-    {search&&<section className="pi-search"><h2>Find a player</h2>
-      <p>{demo?"Local demo · Utsav_8391 on Chess.com and MR_D3VIL on Lichess. Live lookup requires backend integrations.":"This links a public profile and imports up to 500 games per sync into your library."}</p>
+    {search && <section className="pi-search">
+      <h2>Find a player</h2>
+      <p>Look up a public profile and current ratings. Searching does not link an account or save games.</p>
       <form onSubmit={lookup} className="pi-actions">
-        <input aria-label="Username" value={username} required placeholder="Username" pattern={"[A-Za-z0-9_\\-]{2,30}"} onChange={e=>setUsername(e.target.value)}/>
-        <select aria-label="Player platform" value={site} onChange={e=>setSite(e.target.value as Account["platform"])}>
+        <input aria-label="Username" value={username} required maxLength={30} disabled={searching}
+          autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Enter a username"
+          onChange={e=>{resetLookup();setUsername(e.target.value);}}/>
+        <select aria-label="Player platform" value={site} disabled={searching}
+          onChange={e=>{resetLookup();setSite(e.target.value as Account["platform"]);}}>
           <option value="chess_com">Chess.com</option><option value="lichess">Lichess</option>
         </select>
-        <button className="pi-primary" disabled={!!busy}>{demo?"View insights":"Link & sync games"}</button>
+        <button className="pi-primary" disabled={searching}><Search size={16}/>{searching?"Searching…":"Search live"}</button>
+        {match && <button type="button" disabled={searching} onClick={showLibrary}>View selected games</button>}
       </form>
+      {searching && <p role="status">Checking {platforms[site]}…</p>}
+      {lookupError && <p role="alert">{lookupError}</p>}
+    </section>}
+    {live && <PlayerResult player={live}/>}
+    {live && !demo && <section className="pi-actions">
+      <button disabled={!!busy} onClick={()=>{
+        void load(undefined,{site:live.platform,name:live.username});
+      }}>Link & sync games</button>
+      <small>This imports up to 500 games into your library.</small>
     </section>}
     {busy&&<p role="status">{busy}</p>}
     {error&&<div className="pi-actions"><span role="alert">{error}</span><button onClick={()=>void load(account)}>Reload library</button></div>}
+    {!search && <>
     {!demo&&accounts.length>0&&<section><div className="pi-actions">
       <select aria-label="Linked player" value={account?.id??""} disabled={!!busy} onChange={e=>void load(accounts.find(a=>a.id===e.target.value))}>
         {accounts.map(a=><option key={a.id} value={a.id}>{a.username} · {platforms[a.platform]}</option>)}
@@ -129,5 +176,6 @@ export default function InsightsPage() {
       {!!visible.length&&<Panels key={[platform,format,account?.id,tab].join("/")} games={visible} tab={tab} go={go} demo={demo}/>}
     </>}
     {!busy&&!games.length&&!error&&<p>{demo?"This session has no selected demo games.":"No imported games available. Find a player or refresh an existing account."}</p>}
+    </>}
   </div>;
 }

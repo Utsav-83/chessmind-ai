@@ -226,3 +226,9 @@
 - Known gaps: live platform imports unverified. Coaching is statistical and training progress stays on this device.
 - New decision: D24.
 - Date: 2026-12-12
+
+Player Insights phase 1 (FR-14)
+Verified live public profile and rating searches on Chess.com and Lichess in the website.
+Full career history and analysis remain outside this phase.
+D25 separates public searches from imports.
+2026-12-12

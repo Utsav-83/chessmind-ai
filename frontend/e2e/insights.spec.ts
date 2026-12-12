@@ -13,9 +13,13 @@ test("FR-14/FR-15 Player Insights filters PGNs and coaches a real position", asy
   await page.getByLabel("Platform", {exact:true}).selectOption("Lichess");
   await expect(page.getByText("5 wins · 1 loss", {exact:true})).toBeVisible();
   await page.getByRole("button", {name:"Find player"}).click();
+  await expect(page.getByRole("button", {name:"Search live"})).toBeVisible();
+  await page.getByLabel("Username").fill("bad/user");
+  await page.getByRole("button", {name:"Search live"}).click();
+  await expect(page.getByRole("alert").filter({hasText:"Use 2"})).toContainText("letters");
   await page.getByLabel("Username").fill("Utsav_8391");
   await page.getByLabel("Player platform").selectOption("chess_com");
-  await page.getByRole("button", {name:"View insights"}).click();
+  await page.getByRole("button", {name:"View selected games"}).click();
   await expect(page.getByText("4 wins · 2 losses")).toBeVisible();
   await page.setViewportSize({width:390,height:844});
   for (const name of ["Ratings","Openings","Weaknesses","Activity","Opponents","Training","Coach report","Overview"]) {

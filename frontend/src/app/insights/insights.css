@@ -87,3 +87,13 @@
   .site-header,body>aside,.insights :is(.pi-actions,.pi-tabs,.pi-controls,.pi-link,.pi-search,details) {display:none}
   .insights section {break-inside:avoid}
 }
+
+.insights .pi-live { background:linear-gradient(145deg,var(--soft),var(--bg-card) 62%) }
+.insights .pi-live h2 { font-size:26px; margin-top:6px }
+.insights .pi-live .pi-stats { margin-block:20px }
+.insights .pi-search input { flex:1 1 220px }
+.insights .pi-live .pi-stats section { overflow-wrap:anywhere }
+@media(max-width:480px) {
+  .insights .pi-search form > * { width:100%; justify-content:center }
+  .insights .pi-live .pi-stats section { padding:12px }
+}

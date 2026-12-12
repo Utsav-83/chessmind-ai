@@ -68,3 +68,21 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
+
+// Only public profile requests. Never forward a ChessMind cookie or bearer token.
+export function publicPlayerRequest(platform: "chess_com" | "lichess", username: string, stats = false) {
+  const name = encodeURIComponent(username.toLowerCase());
+  const url = platform === "lichess"
+    ? "https://lichess.org/api/user/" + name
+    : "https://api.chess.com/pub/player/" + name + (stats ? "/stats" : "");
+  return fetch(url, {
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "ChessMindAI/1.0 (+https://github.com/Utsav-83/chessmind-ai)",
+    },
+  });
+}
