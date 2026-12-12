@@ -7,14 +7,14 @@ type Explanation = components["schemas"]["Explanation"];
 type PositionAnalysis = components["schemas"]["PositionAnalysis"];
 
 const STATUS_META: Record<string, { text: string; className: string }> = {
-  valid: { text: "valid", className: "bg-emerald-100 text-emerald-900 border-emerald-300" },
-  regenerated: { text: "regenerated", className: "bg-sky-100 text-sky-900 border-sky-300" },
-  fallback: { text: "fallback", className: "bg-amber-100 text-amber-900 border-amber-300" },
-  failed: { text: "failed", className: "bg-red-100 text-red-900 border-red-300" },
+  valid: { text: "valid", className: "bg-success/10 text-success border-success/40" },
+  regenerated: { text: "regenerated", className: "bg-move-good/10 text-move-good border-move-good/40" },
+  fallback: { text: "fallback", className: "bg-warning/10 text-warning border-warning/40" },
+  failed: { text: "failed", className: "bg-error/10 text-error border-error/40" },
 };
 
 function StatusBadge({ status }: { status: string }) {
-  const meta = STATUS_META[status] ?? { text: status, className: "bg-slate-100 text-slate-800 border-slate-300" };
+  const meta = STATUS_META[status] ?? { text: status, className: "bg-raised text-primary border-line" };
   return (
     <span
       className={`inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-medium ${meta.className}`}
@@ -145,36 +145,39 @@ export function ExplanationPanel({
 
   return (
     <section
-      className="rounded-xl border border-slate-200 bg-white p-4"
+      className="rounded-card border border-line bg-card p-4"
       data-testid="explanation-panel"
       aria-label="Explanations"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-slate-800">Explanations</h2>
+        <h2 className="text-lg font-semibold text-primary">Explanations</h2>
         {selected && <StatusBadge status={selected.validation_status} />}
       </div>
 
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700" data-testid="explanation-error">
+        <p role="alert" className="mt-2 text-sm text-error" data-testid="explanation-error">
           {error}
         </p>
       )}
 
       {criticalWithButtons.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-sm font-semibold text-slate-700">Critical moments</h3>
+          <h3 className="text-sm font-semibold text-muted">Critical moments</h3>
           <ul className="mt-2 flex flex-wrap gap-2" aria-label="Critical moment actions">
             {criticalWithButtons.map(({ ply, move, label, hasExplanation, isGenerating }) => (
               <li key={ply}>
                 <button
                   type="button"
-                  className={`rounded border px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-blue-700 ${
+                  className={`rounded border px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-accent ${
                     hasExplanation
-                      ? "border-emerald-400 bg-emerald-50 text-emerald-900"
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      ? "border-success/40 bg-success/10 text-success"
+                      : "border-line bg-card text-muted hover:bg-raised"
                   }`}
                   data-testid={`explain-ply-${ply}`}
-                  onClick={() => onSelectPly(ply)}
+                  onClick={() => {
+                    onSelectPly(ply);
+                    if (!hasExplanation) void generateForPly(ply);
+                  }}
                   disabled={isGenerating}
                 >
                   {isGenerating ? "Generating…" : hasExplanation ? "View" : "Explain"}
@@ -191,10 +194,10 @@ export function ExplanationPanel({
           <li key={item.id}>
             <button
               type="button"
-              className={`rounded border px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-blue-700 ${
+              className={`rounded border px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-accent ${
                 selected?.id === item.id
-                  ? "border-blue-400 bg-blue-50 text-blue-900"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "border-move-best/40 bg-accent/10 text-move-best"
+                  : "border-line bg-card text-muted hover:bg-raised"
               }`}
               data-testid={`explanation-item-${item.validation_status}`}
               onClick={() => onSelectPly(plyOf(item))}
@@ -204,7 +207,7 @@ export function ExplanationPanel({
           </li>
         ))}
         {items.length === 0 && !error && (
-          <li className="text-sm text-slate-600" data-testid="explanation-empty">
+          <li className="text-sm text-muted" data-testid="explanation-empty">
             Run analysis to generate explanations for this game.
           </li>
         )}
@@ -212,9 +215,9 @@ export function ExplanationPanel({
 
       {selected && (
         <div className="mt-4 grid gap-4 md:grid-cols-3" data-testid="explanation-detail">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <h3 className="text-sm font-semibold text-slate-700">Engine facts</h3>
-            <dl className="mt-2 grid gap-1 text-sm text-slate-700" data-testid="explanation-engine-facts">
+          <div className="rounded-control border border-line bg-raised p-3">
+            <h3 className="text-sm font-semibold text-muted">Engine facts</h3>
+            <dl className="mt-2 grid gap-1 text-sm text-muted" data-testid="explanation-engine-facts">
               <div className="flex justify-between gap-2"><dt>Ply</dt><dd>{String(selectedFacts.ply ?? "—")}</dd></div>
               <div className="flex justify-between gap-2"><dt>Played</dt><dd>{String(selectedFacts.played_move ?? "—")}</dd></div>
               <div className="flex justify-between gap-2"><dt>Best</dt><dd>{String(selectedFacts.best_move ?? "—")}</dd></div>
@@ -224,28 +227,28 @@ export function ExplanationPanel({
             </dl>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div className="rounded-control border border-line bg-raised p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-700">Coaching interpretation</h3>
+              <h3 className="text-sm font-semibold text-muted">Coaching interpretation</h3>
               {isTemplate && (
                 <span
-                  className="rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900"
+                  className="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-xs font-medium text-warning"
                   data-testid="fallback-template-mark"
                 >
                   Template
                 </span>
               )}
             </div>
-            <div className="mt-2 text-sm text-slate-700" data-testid="explanation-coaching">
+            <div className="mt-2 text-sm text-muted" data-testid="explanation-coaching">
               {selected.validation_status === "failed" ? (
                 <div className="grid gap-2">
-                  <p role="alert" className="text-red-800">
+                  <p role="alert" className="text-error">
                     {String(coaching.summary ?? "Explanation failed.")}
                   </p>
-                  <p className="text-xs text-slate-600">{String(coaching.error ?? "")}</p>
+                  <p className="text-xs text-muted">{String(coaching.error ?? "")}</p>
                   <button
                     type="button"
-                    className="justify-self-start rounded border border-red-300 bg-white px-3 py-1 text-sm text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700"
+                    className="justify-self-start rounded border border-error/40 bg-card px-3 py-1 text-sm text-error hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-red-700"
                     data-testid="retry-explanation"
                     disabled={retrying}
                     onClick={() => void retry()}
@@ -257,13 +260,13 @@ export function ExplanationPanel({
                 <div className="grid gap-2">
                   <p data-testid="explanation-summary">{String(coaching.summary ?? "")}</p>
                   {coaching.reason_played_move_is_weak != null && (
-                    <p className="text-slate-700">{String(coaching.reason_played_move_is_weak)}</p>
+                    <p className="text-muted">{String(coaching.reason_played_move_is_weak)}</p>
                   )}
                   {coaching.best_move_idea != null && (
-                    <p className="text-slate-700">{String(coaching.best_move_idea)}</p>
+                    <p className="text-muted">{String(coaching.best_move_idea)}</p>
                   )}
                   {coaching.caveats != null && (
-                    <p className="text-xs text-slate-600" data-testid="explanation-caveats">
+                    <p className="text-xs text-muted" data-testid="explanation-caveats">
                       {String(coaching.caveats)}
                     </p>
                   )}
@@ -272,23 +275,23 @@ export function ExplanationPanel({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <h3 className="text-sm font-semibold text-slate-700">Plain-language explanation</h3>
-            <div className="mt-2 whitespace-pre-wrap text-sm text-slate-700" data-testid="explanation-plain">
+          <div className="rounded-control border border-line bg-raised p-3">
+            <h3 className="text-sm font-semibold text-muted">Plain-language explanation</h3>
+            <div className="mt-2 whitespace-pre-wrap text-sm text-muted" data-testid="explanation-plain">
               {buildPlainLanguageExplanation(selectedFacts, coaching)}
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <h3 className="text-sm font-semibold text-slate-700">Engine evidence</h3>
-            <dl className="mt-2 grid gap-1 text-sm text-slate-700" data-testid="explanation-evidence">
+          <div className="rounded-control border border-line bg-raised p-3">
+            <h3 className="text-sm font-semibold text-muted">Engine evidence</h3>
+            <dl className="mt-2 grid gap-1 text-sm text-muted" data-testid="explanation-evidence">
               <div className="flex justify-between gap-2"><dt>Model</dt><dd>{selected.model_name}</dd></div>
               <div className="flex justify-between gap-2"><dt>Prompt</dt><dd>{selected.prompt_version}</dd></div>
               <div className="flex justify-between gap-2"><dt>Position</dt><dd className="truncate" title={selected.position_analysis_id}>{selected.position_analysis_id.slice(0, 8)}…</dd></div>
               <div className="flex justify-between gap-2"><dt>Label</dt><dd>{String(selectedFacts.label ?? "—")}</dd></div>
               <div className="flex justify-between gap-2"><dt>Loss</dt><dd>{String(selectedFacts.eval_loss ?? "—")}</dd></div>
             </dl>
-            <p className="mt-2 text-xs text-slate-600" data-testid="explanation-trace">
+            <p className="mt-2 text-xs text-muted" data-testid="explanation-trace">
               Trace: ply {plyOf(selected)} · {selected.model_name} · {selected.prompt_version} · {selected.validation_status}
             </p>
           </div>

@@ -1,6 +1,7 @@
 "use client";
-import { Chessboard } from "react-chessboard";
-import { Chess, type Move, type Square } from "chess.js";
+import { PuzzleReview } from "./PuzzleReview";
+import { ChessBoard } from "../newui/board/ChessBoard";
+import { Chess, type Move } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -13,23 +14,11 @@ type Hint = components["responses"]["Hint"]["content"]["application/json"];
 type Phase = "playing" | "solved" | "failed" | "gave_up" | "waiting_engine";
 
 export function isUci(value: string): boolean {
-  return /^[a-h][1-8][a-h][1-8][nbrqk]?$/.test(value);
+  return /^[a-h][1-8][a-h][1-8][nbrq]?$/.test(value);
 }
 
 export function toUci(move: Move): string {
   return `${move.from}${move.to}${move.promotion ?? ""}`;
-}
-
-export function uciFromDrop(source: Square, target: Square, piece: string): string {
-  // piece is like "wp", "wN", "bK" etc. — second char is piece type (p/n/b/r/q/k)
-  const pieceType = piece.length >= 2 ? piece[1].toLowerCase() : "";
-  const isPawn = pieceType === "p";
-  const targetRank = target[1];
-  const promotionRank = piece[0] === "w" ? "8" : "1";
-  if (isPawn && targetRank === promotionRank) {
-    return `${source}${target}q`;
-  }
-  return `${source}${target}`;
 }
 
 export function buildSanFromSolution(fen: string, solverMoves: string[], engineReplies: Record<string, string>): string[] {
@@ -75,8 +64,14 @@ export function PuzzlesPage() {
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [loadError, setLoadError] = useState("");
   const [fen, setFen] = useState("");
+  const [positions, setPositions] = useState<string[]>([]);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const current = cursor ?? positions.length - 1;
+  const browsing = cursor !== null;
   const [phase, setPhase] = useState<Phase>("playing");
   const [feedback, setFeedback] = useState("");
+  const [review, setReview] = useState(false);
+  const [hintPending, setHintPending] = useState(false);
   const [hint, setHint] = useState("");
   const [hintCount, setHintCount] = useState(0);
   const [remainingHints, setRemainingHints] = useState<number | null>(null);
@@ -100,8 +95,11 @@ export function PuzzlesPage() {
     try {
       const themeQuery = theme && mockedDomains.includes("puzzles") ? `?theme=${encodeURIComponent(theme)}` : "";
       const next = await api<Puzzle>(`/api/v1/puzzles/next${themeQuery}`);
+      setReview(false);
       setPuzzle(next);
       setFen(next.fen);
+      setPositions([next.fen]);
+      setCursor(null);
       setPhase("playing");
       setFeedback("");
       setHint("");
@@ -172,6 +170,7 @@ export function PuzzlesPage() {
           const sol = (attempt.solution_json as { solver_moves?: string[]; engine_replies?: Record<string, string> } | undefined);
           const sanMoves = buildSanFromSolution(puzzle.fen, sol?.solver_moves ?? [], sol?.engine_replies ?? {});
           setSolution(sanMoves);
+          setPositions(previous => [...previous, board]);
           setPhase("solved");
           setFeedback("Correct — puzzle solved.");
           setStatus(`Solved in ${durationMs()} ms · hints ${attempt.hints_used}`);
@@ -199,6 +198,7 @@ export function PuzzlesPage() {
               const chess = new Chess(board);
               chess.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply.slice(4) || undefined });
               setFen(chess.fen());
+              setPositions(previous => [...previous, board, chess.fen()]);
               setFeedback(`Engine replied ${reply}. Your move again.`);
               setStatus("Waiting for your next move.");
               setPhase("playing");
@@ -220,11 +220,18 @@ export function PuzzlesPage() {
         setPhase("playing");
         submittedRef.current = [];
         setSubmitted([]);
-        if (puzzle) setFen(puzzle.fen);
+        setFen(puzzle.fen);
+        setPositions([puzzle.fen]);
         setFeedback("Incorrect move. Attempt recorded — try another move.");
         setHint("");
         setRemainingHints(null);
       } catch (cause) {
+        if (!options.giveUp) {
+          submittedRef.current = moves.slice(0, -1);
+          setSubmitted(submittedRef.current);
+          setFen(fen);
+        }
+        setPhase("playing");
         setFeedback(cause instanceof ApiError ? cause.message : "Attempt could not be submitted.");
         setHint("");
         setRemainingHints(null);
@@ -258,6 +265,7 @@ export function PuzzlesPage() {
     const board = new Chess(fen);
     board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion });
     const boardFen = board.fen();
+    setHint("");
     setFen(boardFen);
     setPhase("waiting_engine");
     void submitMoves(next, { boardFen });
@@ -267,6 +275,7 @@ export function PuzzlesPage() {
   async function requestHint() {
     if (!puzzle || phase !== "playing") return;
     try {
+      setHintPending(true);
       const reply = await api<Hint & { remaining_for_move?: number }>(`/api/v1/puzzles/${puzzle.id}/hint`, {
         method: "POST",
         body: JSON.stringify({ submitted_moves: submitted }),
@@ -274,18 +283,21 @@ export function PuzzlesPage() {
       if (reply) {
         setHint(reply.hint);
         setHintCount(reply.hints_used);
-        setRemainingHints(reply.remaining_for_move ?? null);
+        setRemainingHints(reply.remaining_for_move ?? (reply.hint.startsWith("Play from ") ? 0 : null));
       } else {
         setHint("No more hints for this move.");
         setRemainingHints(0);
       }
     } catch (cause) {
       setFeedback(cause instanceof ApiError ? cause.message : "Hint unavailable.");
+    } finally {
+      setHintPending(false);
     }
   }
 
   async function showSolution() {
     if (!puzzle || (phase !== "playing" && phase !== "waiting_engine")) return;
+    setPhase("waiting_engine");
     await submitMoves(submitted, { giveUp: true });
   }
 
@@ -315,16 +327,11 @@ export function PuzzlesPage() {
     tryMove(toUci(move));
   }
 
-  const onPieceDrop = useCallback(
-    (source: Square, target: Square, piece: string): boolean => {
-      if (!puzzle || phase !== "playing") return false;
-      const boardPiece = new Chess(fen).get(source);
-      const dropPiece = boardPiece?.type === "p" ? `${boardPiece.color}p` : piece;
-      return tryMove(uciFromDrop(source, target, dropPiece));
-    },
-    [fen, phase, puzzle, submitted],
-  );
-
+  if (review && phase === "solved" && puzzle) {
+    return <PuzzleReview start={puzzle.fen} solution={solution} onClose={() => setReview(false)} onNext={loadFollowing} />;
+  }
+  const locked = browsing || hintPending || phase !== "playing";
+  const arrow = !browsing && phase === "playing" && hint.match(/^Play from ([a-h][1-8]) to ([a-h][1-8])/);
   const objective =
     phase === "solved"
       ? "Solved."
@@ -340,15 +347,15 @@ export function PuzzlesPage() {
     <>
       <h1 className="text-4xl font-bold">Puzzles</h1>
 
-      <section className="mt-8 grid gap-6 lg:grid-cols-2" data-testid="puzzle-workspace">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <section className="mt-6 grid items-start gap-6 lg:grid-cols-[1.25fr_1fr]" data-testid="puzzle-workspace">
+        <div className="rounded-card border border-line bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-lg font-semibold text-slate-800" data-testid="puzzle-objective">
-              {objective}
+            <p className="text-lg font-semibold text-primary" data-testid="puzzle-objective">
+              {browsing ? "Reviewing earlier moves" : objective}
             </p>
             {puzzle && (
               <span
-                className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-800"
+                className="rounded border border-line bg-raised px-2 py-0.5 text-xs font-medium text-primary"
                 data-testid="puzzle-theme"
               >
                 {puzzle.theme.replaceAll("_", " ")} · {puzzle.difficulty}
@@ -356,43 +363,56 @@ export function PuzzlesPage() {
             )}
           </div>
 
-          <div className="mt-4 max-w-[480px]" data-testid="puzzle-board" role="img" aria-label="Puzzle board">
-            <Chessboard
-              id="puzzle-board"
-              position={fen}
-              onPieceDrop={onPieceDrop}
-              arePiecesDraggable={phase === "playing"}
-              autoPromoteToQueen
-              boardWidth={480}
-              animationDuration={150}
-            />
+          <div className="mt-4" data-testid="puzzle-board" role="group" aria-label="Puzzle board">
+            {fen && <ChessBoard
+              fen={browsing ? positions[current] : fen}
+              orientation={puzzle?.fen.split(" ")[1] === "b" ? "black" : "white"}
+              bestMoveArrow={arrow ? { from: arrow[1], to: arrow[2] } : null}
+              showBestMoveArrow={!!arrow}
+              viewOnly={locked}
+              onMove={(from, to, promotion) => tryMove(from + to + (promotion ?? ""))}
+            />}
           </div>
 
-          <p className="mt-3 text-sm text-slate-700" data-testid="puzzle-timer">
-            duration_ms: {elapsed}
+          {positions.length > 1 && phase !== "waiting_engine" && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <button className="rounded-control border border-line px-3 py-2 disabled:opacity-40"
+                disabled={current === 0 || hintPending} onClick={() => setCursor(current - 1)}>Previous move</button>
+              <span aria-live="polite">{current} / {positions.length - 1}</span>
+              <button className="rounded-control border border-line px-3 py-2 disabled:opacity-40"
+                disabled={!browsing} onClick={() => setCursor(current + 1 === positions.length - 1 ? null : current + 1)}>Next move</button>
+              {browsing && <button className="rounded-control bg-accent px-3 py-2 text-accent-text"
+                onClick={() => setCursor(null)}>{phase === "playing" ? "Resume puzzle" : "Back to result"}</button>}
+            </div>
+          )}
+
+          <p className="mt-3 text-sm text-muted" data-testid="puzzle-timer">
+            Time · {Math.floor(elapsed / 60000)}:{String(Math.floor(elapsed / 1000) % 60).padStart(2, "0")}
           </p>
-          <p className="mt-1 text-sm text-slate-700" data-testid="puzzle-feedback" role="status">
-            {feedback || "Make a move on the board or enter SAN/UCI below."}
+          <p className="mt-1 text-sm text-muted" data-testid="puzzle-feedback" role="status">
+            {browsing ? "Return to the latest position to continue." : feedback || "Make a move on the board or enter SAN/UCI below."}
           </p>
           {solution.length > 0 && (
-            <p className="mt-2 text-sm font-medium text-slate-900" data-testid="puzzle-solution">
+            <p className="mt-2 text-sm font-medium text-primary" data-testid="puzzle-solution">
               Solution: {solution.join(" ")}
             </p>
           )}
           {lastAttempt && (
-            <dl className="mt-3 grid gap-1 text-sm text-slate-700" data-testid="puzzle-attempt">
-              <div className="flex justify-between gap-2"><dt>is_correct</dt><dd>{String(lastAttempt.is_correct)}</dd></div>
-              <div className="flex justify-between gap-2"><dt>hints_used</dt><dd data-testid="puzzle-hints-used">{lastAttempt.hints_used}</dd></div>
-              <div className="flex justify-between gap-2"><dt>duration_ms</dt><dd>{lastAttempt.duration_ms ?? 0}</dd></div>
-              <div className="flex justify-between gap-2"><dt>submitted</dt><dd data-testid="puzzle-submitted">{lastAttempt.submitted_moves.join(" ") || "—"}</dd></div>
+            <dl className="mt-3 grid gap-1 text-sm text-muted" data-testid="puzzle-attempt">
+              <div className="flex justify-between gap-2"><dt>Correct</dt><dd>{String(lastAttempt.is_correct)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Hints used</dt><dd data-testid="puzzle-hints-used">{lastAttempt.hints_used}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Time (ms)</dt><dd>{lastAttempt.duration_ms ?? 0}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Moves</dt><dd data-testid="puzzle-submitted">{lastAttempt.submitted_moves.join(" ") || "—"}</dd></div>
             </dl>
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="text-lg font-semibold text-slate-800">Controls</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Drag pieces or type SAN/UCI. The server holds the solution and reveals it only on solve or give-up.
+        <div className="rounded-card border border-line bg-card p-4">
+          {phase === "solved" ? (
+            <button className="rounded-control bg-accent px-4 py-2 font-semibold text-accent-text" onClick={() => setReview(true)}>Analyze puzzle</button>
+          ) : <h2 className="text-lg font-semibold text-primary">Play a move</h2>}
+          <p className="mt-1 text-sm text-muted">
+            {phase === "solved" ? "Try other moves and compare Stockfish lines." : "Tap or drag a piece, or enter a move below."}
           </p>
 
           <form className="mt-4 flex flex-wrap gap-2" onSubmit={submitText}>
@@ -402,24 +422,24 @@ export function PuzzlesPage() {
             <input
               id="puzzle-move"
               data-testid="puzzle-move-input"
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-800 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-blue-700"
+              className="min-w-0 flex-1 rounded-control border border-line px-3 py-2 font-mono text-sm text-primary placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
               placeholder="Ra8# or a1a8"
               value={textMove}
               onChange={(event) => setTextMove(event.target.value)}
               autoComplete="off"
-              disabled={phase !== "playing"}
+              disabled={locked}
             />
             <button
               type="submit"
-              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-300 disabled:opacity-60"
+              className="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-text hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
               data-testid="puzzle-move-submit"
-              disabled={phase !== "playing" || textMove.trim().length === 0}
+              disabled={locked || textMove.trim().length === 0}
             >
               Play move
             </button>
           </form>
           {textError && (
-            <p role="alert" className="mt-2 text-sm text-red-700" data-testid="puzzle-text-error">
+            <p role="alert" className="mt-2 text-sm text-error" data-testid="puzzle-text-error">
               {textError}
             </p>
           )}
@@ -427,25 +447,26 @@ export function PuzzlesPage() {
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-60"
+              className="rounded-control border border-line bg-card px-4 py-2 text-sm font-medium text-primary hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
               data-testid="puzzle-hint"
               onClick={() => void requestHint()}
-              disabled={phase !== "playing" || remainingHints === 0}
+              disabled={locked || remainingHints === 0}
             >
               {"Hint (" + hintCount + " used)"}
             </button>
             <button
               type="button"
-              className="rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-700 disabled:opacity-60"
+              className="rounded-control border border-warning/40 bg-warning/10 px-4 py-2 text-sm font-medium text-warning hover:bg-warning/10 focus-visible:outline-2 focus-visible:outline-amber-700 disabled:opacity-60"
               data-testid="puzzle-give-up"
               onClick={() => void showSolution()}
-              disabled={phase === "solved" || phase === "gave_up" || phase === "failed"}
+              disabled={locked}
             >
               Show solution
             </button>
             <button
               type="button"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700"
+              className="rounded-control border border-line bg-card px-4 py-2 text-sm font-medium text-primary hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent"
+              disabled={hintPending || phase === "waiting_engine"}
               data-testid="puzzle-next"
               onClick={() => loadFollowing()}
             >
@@ -453,33 +474,28 @@ export function PuzzlesPage() {
             </button>
           </div>
 
-          {hint && (
-            <p className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950" data-testid="puzzle-hint-text">
+          {!browsing && hint && (
+            <p className="mt-4 rounded-control border border-move-good/40 bg-move-good/10 p-3 text-sm text-move-good" data-testid="puzzle-hint-text">
               {hint}
             </p>
           )}
           {remainingHints === 0 && (
-            <p className="mt-2 text-sm text-amber-700" data-testid="puzzle-hint-exhausted">
+            <p className="mt-2 text-sm text-warning" data-testid="puzzle-hint-exhausted">
               No more hints for this move.
             </p>
           )}
           {status && (
-            <p className="mt-3 text-sm text-slate-700" data-testid="puzzle-status">
+            <p className="mt-3 text-sm text-muted" data-testid="puzzle-status">
               {status}
             </p>
           )}
           {loadError && (
-            <p role="alert" className="mt-3 text-sm text-red-700" data-testid="puzzle-error">
+            <p role="alert" className="mt-3 text-sm text-error" data-testid="puzzle-error">
               {loadError}
             </p>
           )}
 
-          <details className="mt-4 rounded border border-slate-200 bg-slate-50 p-2 text-sm text-slate-700" data-testid="puzzle-debug">
-            <summary className="cursor-pointer font-medium">Debug catalog</summary>
-            <p className="mt-2 text-xs">
-              Includes one rejected ambiguous candidate that is never served by /puzzles/next.
-            </p>
-          </details>
+
         </div>
       </section>
     </>

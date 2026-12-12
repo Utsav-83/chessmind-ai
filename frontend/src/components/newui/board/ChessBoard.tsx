@@ -30,21 +30,6 @@ export interface ChessBoardProps {
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-function parseFenBoard(fen: string): (string | null)[][] {
-  const rows = fen.split(' ')[0].split('/').map((row) => {
-    const cells: (string | null)[] = [];
-    for (const ch of row) {
-      if (/\d/.test(ch)) {
-        for (let i = 0; i < Number(ch); i++) cells.push(null);
-      } else {
-        cells.push(ch);
-      }
-    }
-    return cells;
-  });
-  return rows;
-}
-
 export function ChessBoard({
   fen,
   orientation = 'white',
@@ -59,7 +44,12 @@ export function ChessBoard({
   const colors = BOARD_THEMES[theme];
   const [selected, setSelected] = useState<Square | null>(null);
   const [legalTargets, setLegalTargets] = useState<Square[]>([]);
-  const [dragFrom, setDragFrom] = useState<Square | null>(null);
+  const pointer = useRef<{
+    id: number; from: Square; x: number; y: number; moving: boolean; piece: PieceKey;
+  } | null>(null);
+  const [drag, setDrag] = useState<{
+    from: Square; piece: PieceKey; x: number; y: number; target?: Square;
+  } | null>(null);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
 
@@ -74,16 +64,13 @@ export function ChessBoard({
   useEffect(() => {
     setSelected(null);
     setLegalTargets([]);
-    setDragFrom(null);
-  }, [fen]);
+    pointer.current = null;
+    setDrag(null);
+    setPromotion(null);
+  }, [fen, orientation, viewOnly]);
 
   const ranks = orientation === 'white' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
   const files = orientation === 'white' ? FILES : [...FILES].reverse();
-
-  const rows = parseFenBoard(fen);
-  // rows[0] is rank 8
-
-  const isLightSquare = (fileIdx: number, rank: number) => (fileIdx + rank) % 2 === 1;
 
   const getSquare = (fileIdx: number, rank: number): Square =>
     `${files[fileIdx]}${rank}` as Square;
@@ -91,7 +78,7 @@ export function ChessBoard({
   const trySelect = (sq: Square) => {
     if (viewOnly || !onMove) return;
     const piece = chess.get(sq);
-    if (piece && piece.color === chess.turn()) {
+    if (selected !== sq && piece && piece.color === chess.turn()) {
       setSelected(sq);
       setLegalTargets(chess.moves({ square: sq, verbose: true }).map((m) => m.to));
     } else if (selected && legalTargets.includes(sq)) {
@@ -116,10 +103,39 @@ export function ChessBoard({
     setLegalTargets([]);
   };
 
-  const handleDrop = (sq: Square) => {
-    if (dragFrom && dragFrom !== sq) attemptMove(dragFrom, sq);
-    setDragFrom(null);
-  };
+  function squareAt(x: number, y: number) {
+    const node = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-square]");
+    return node && boardRef.current?.contains(node) ? node.dataset.square as Square : undefined;
+  }
+
+  function movePointer(event: React.PointerEvent<HTMLDivElement>) {
+    const start = pointer.current;
+    if (!start || start.id !== event.pointerId || !boardRef.current) return;
+    const { clientX: x, clientY: y } = event;
+    if (!start.moving) {
+      if (Math.hypot(x - start.x, y - start.y) < (event.pointerType === "touch" ? 8 : 4)) return;
+      start.moving = true;
+      setSelected(start.from);
+      setLegalTargets(chess.moves({ square: start.from, verbose: true }).map(move => move.to));
+    }
+    const bounds = boardRef.current.getBoundingClientRect();
+    const lift = event.pointerType === "touch" ? bounds.width / 16 : 0;
+    setDrag({ from: start.from, piece: start.piece, x: x - bounds.left, y: y - bounds.top - lift,
+      target: squareAt(x, y) });
+  }
+
+  function finishPointer(event: React.PointerEvent<HTMLDivElement>, sq: Square) {
+    if (!event.isPrimary || event.button !== 0 || viewOnly) return;
+    const start = pointer.current;
+    pointer.current = null;
+    setDrag(null);
+    if (!start?.moving) {
+      trySelect(sq);
+      return;
+    }
+    const target = squareAt(event.clientX, event.clientY);
+    if (target && target !== start.from) attemptMove(start.from, target);
+  }
 
   const checkSquare = useMemo(() => {
     if (!chess.inCheck()) return null;
@@ -135,46 +151,59 @@ export function ChessBoard({
   const arrow = showBestMoveArrow && bestMoveArrow ? bestMoveArrow : null;
 
   return (
-    <div className="relative select-none" style={{ aspectRatio: '1 / 1' }} ref={boardRef}>
-      <div className="grid h-full w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-[6px] shadow-lg">
+    <div className="relative w-full min-w-0 select-none" style={{ aspectRatio: '1 / 1' }} ref={boardRef}>
+      <div className="absolute inset-0 grid grid-cols-8 grid-rows-8 overflow-hidden rounded-[6px] shadow-lg">
         {ranks.map((rank) =>
           files.map((file, fIdx) => {
             const sq = getSquare(fIdx, rank);
-            const piece = rows[8 - rank]?.[fIdx] ?? null;
-            const isLight = isLightSquare(fIdx, rank);
+            const piece = chess.get(sq);
+            const isLight = (FILES.indexOf(file) + rank) % 2 === 0;
             const isLastMove = lastMove && (lastMove.from === sq || lastMove.to === sq);
             const isSelected = selected === sq;
             const isLegal = legalTargets.includes(sq);
-            const isCapture = isLegal && (chess.get(sq) !== null);
+            const isCapture = isLegal && (piece || (selected && chess.get(selected)?.type === 'p' && selected[0] !== file));
             const isCheck = checkSquare === sq;
-            const dragging = dragFrom === sq;
 
             return (
               <div
                 key={sq}
                 data-square={sq}
-                onClick={() => trySelect(sq)}
-                onDragStart={(e) => {
-                  if (viewOnly || !onMove) return;
-                  const p = chess.get(sq);
-                  if (p && p.color === chess.turn()) {
-                    setDragFrom(sq);
-                    e.dataTransfer.effectAllowed = 'move';
-                  } else {
-                    e.preventDefault();
+                data-legal={isLegal || undefined}
+                role={viewOnly ? undefined : "button"}
+                aria-label={viewOnly ? undefined : "Square " + sq}
+                tabIndex={!viewOnly && (isLegal || piece?.color === chess.turn()) ? 0 : undefined}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    trySelect(sq);
                   }
                 }}
-                onDragOver={(e) => {
-                  if (dragFrom) e.preventDefault();
+                onClick={event => { if (event.detail === 0) trySelect(sq); }}
+                onDragStart={event => event.preventDefault()}
+                onPointerDown={event => {
+                  if (!event.isPrimary || event.button !== 0 || viewOnly || !onMove) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  if (!piece || piece.color !== chess.turn()) return;
+                  pointer.current = { id: event.pointerId, from: sq, x: event.clientX, y: event.clientY,
+                    moving: false, piece: (piece.color + piece.type.toUpperCase()) as PieceKey };
                 }}
-                onDrop={() => handleDrop(sq)}
-                onDragEnd={() => setDragFrom(null)}
-                draggable={!viewOnly && !!onMove && !!chess.get(sq) && chess.get(sq)?.color === chess.turn()}
-                className={`relative flex items-center justify-center ${dragging ? 'opacity-40' : ''}`}
+                onPointerMove={movePointer}
+                onPointerUp={event => finishPointer(event, sq)}
+                onLostPointerCapture={event => {
+                  if (pointer.current?.id === event.pointerId) {
+                    pointer.current = null;
+                    setDrag(null);
+                  }
+                }}
+                className="relative flex items-center justify-center"
                 style={{
+                  touchAction: !viewOnly && piece?.color === chess.turn() ? "none" : "manipulation",
+                  WebkitTouchCallout: "none",
+                  outline: drag?.target === sq && isLegal ? "3px solid #fff9" : undefined,
+                  outlineOffset: -3,
                   background: isLight ? colors.light : colors.dark,
-                  ...(isLastMove ? { boxShadow: `inset 0 0 0 100px ${LAST_MOVE_HIGHLIGHT}` } : {}),
-                  ...(isSelected ? { boxShadow: `inset 0 0 0 100px ${SELECTED_HIGHLIGHT}` } : {}),
+                  ...(isLastMove && !drag ? { boxShadow: `inset 0 0 0 100px ${LAST_MOVE_HIGHLIGHT}` } : {}),
+                  ...(isSelected && !drag ? { boxShadow: `inset 0 0 0 100px ${SELECTED_HIGHLIGHT}` } : {}),
                 }}
               >
                 {isCheck && (
@@ -186,36 +215,34 @@ export function ChessBoard({
                     }}
                   />
                 )}
-                {piece && (
-                  <PieceSvg piece={piece as PieceKey} />
+                {piece && drag?.from !== sq && (
+                  <PieceSvg piece={`${piece.color}${piece.type.toUpperCase()}` as PieceKey} />
                 )}
-                {isLegal && !isCapture && (
+                {isLegal && drag?.target !== sq && !isCapture && (
                   <div
                     className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                    style={{ width: '30%', height: '30%', background: DEST_DOT }}
+                    style={{ width: '30%', height: '30%', background: drag ? "rgba(0,0,0,0.24)" : DEST_DOT }}
                   />
                 )}
-                {isLegal && isCapture && (
+                {isLegal && drag?.target !== sq && isCapture && (
                   <div
                     className="pointer-events-none absolute inset-[6%] rounded-full"
-                    style={{ border: '6px solid ' + DEST_DOT }}
+                    style={{ border: '6px solid ' + (drag ? 'rgba(0,0,0,0.24)' : DEST_DOT) }}
                   />
                 )}
-                {coordinates && file === 'h' && (
-                  <span
+                {coordinates && fIdx === 7 && (
+                  <span aria-hidden="true"
                     className="pointer-events-none absolute right-0.5 top-0 text-[9px] font-bold sm:text-[11px]"
                     style={{ color: isLight ? colors.dark : colors.light }}
-                  >
-                    {rank}
-                  </span>
+                    data-coordinate={rank}
+                  />
                 )}
-                {coordinates && rank === 1 && (
-                  <span
+                {coordinates && rank === ranks[7] && (
+                  <span aria-hidden="true"
                     className="pointer-events-none absolute bottom-0 left-0.5 text-[9px] font-bold sm:text-[11px]"
                     style={{ color: isLight ? colors.dark : colors.light }}
-                  >
-                    {file}
-                  </span>
+                    data-coordinate={file}
+                  />
                 )}
               </div>
             );
@@ -223,16 +250,25 @@ export function ChessBoard({
         )}
       </div>
 
-      {arrow && <ArrowOverlay from={arrow.from} to={arrow.to} orientation={orientation} />}
+      {arrow && !drag && <ArrowOverlay from={arrow.from} to={arrow.to} orientation={orientation} />}
+
+      {drag && (
+        <div data-testid="drag-piece" aria-hidden="true"
+          className="pointer-events-none absolute z-20"
+          style={{ left: drag.x, top: drag.y, width: "12.5%", height: "12.5%", transform: "translate(-50%, -50%)" }}>
+          <PieceSvg piece={drag.piece} />
+        </div>
+      )}
 
       {promotion && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60">
-          <div className="flex flex-col gap-1 rounded-card bg-card p-2">
+          <div role="group" aria-label="Choose promotion" className="flex flex-wrap justify-center gap-1 rounded-lg bg-card p-2">
             {['q', 'r', 'n', 'b'].map((p) => {
-                const pieceMap: Record<string, 'wQ' | 'wR' | 'wN' | 'wB'> = { q: 'wQ', r: 'wR', n: 'wN', b: 'wB' };
+                const names: Record<string, string> = { q: 'queen', r: 'rook', n: 'knight', b: 'bishop' };
                 return (
                   <button
                     key={p}
+                    aria-label={`Promote to ${names[p]}`}
                     onClick={() => {
                       onMove?.(promotion.from, promotion.to, p);
                       setPromotion(null);
@@ -240,7 +276,7 @@ export function ChessBoard({
                     className="rounded-sm p-2 leading-none hover:bg-hoverbg"
                     style={{ width: 48, height: 48 }}
                   >
-                    <PieceSvg piece={pieceMap[p]} />
+                    <PieceSvg piece={`${chess.turn()}${p.toUpperCase()}` as PieceKey} />
                   </button>
                 );
               })}
@@ -280,13 +316,13 @@ function ArrowOverlay({
   const len = Math.sqrt(dx * dx + dy * dy);
   const ux = dx / len;
   const uy = dy / len;
-  const start = { x: a.x + ux * 5, y: a.y + uy * 5 };
-  const end = { x: b.x - ux * 5, y: b.y - uy * 5 };
+  const start = { x: a.x + ux * 2.5, y: a.y + uy * 2.5 };
+  const end = { x: b.x - ux * 2.5, y: b.y - uy * 2.5 };
 
   return (
     <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full">
       <defs>
-        <marker id="arrowhead" markerWidth="4" markerHeight="3" refX="2" refY="1.5" orient="auto">
+        <marker id="arrowhead" markerWidth="4" markerHeight="3" refX="2.8" refY="1.5" orient="auto">
           <polygon points="0 0, 4 1.5, 0 3" fill="#81B64C" />
         </marker>
       </defs>
@@ -296,7 +332,7 @@ function ArrowOverlay({
         x2={end.x}
         y2={end.y}
         stroke="#81B64C"
-        strokeWidth={3.5}
+        strokeWidth={1.8}
         markerEnd="url(#arrowhead)"
         opacity={0.8}
       />

@@ -1,7 +1,8 @@
 import { http, HttpResponse, passthrough } from "msw";
 import { mockedDomains } from "./config";
 import type { components } from "../api/schema";
-import { games, user } from "./fixtures";
+import { user } from "./fixtures";
+import { practiceGames } from "./practice";
 import {
   cancelAnalysisJob,
   hasCompletedAnalysis,
@@ -40,7 +41,7 @@ const LOGIN_MAX_ATTEMPTS = 5;
 function allGames(): components["schemas"]["Game"][] {
   const owner = mockSessionUser?.id;
   if (!owner) return [];
-  return [...uploadedGames, ...games].filter((game) => game.user_id === owner);
+  return [...uploadedGames, ...practiceGames].filter((game) => game.user_id === owner);
 }
 
 // Export items are the backend's export_user_data shape: no user_id,

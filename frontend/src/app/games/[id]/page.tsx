@@ -1,12 +1,12 @@
 "use client";
-import { Chessboard } from "react-chessboard";
+import { gameTitle } from "../../../lib/playable-games";
+import { ReplayBoard } from "../../../components/analysis/ReplayBoard";
 import { useParams } from "next/navigation";
 import { KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../../../api/client";
 import type { components } from "../../../api/schema";
 import { AnalysisReport, LabelBadge } from "../../../components/analysis/AnalysisReport";
 import { EvalGraph } from "../../../components/analysis/EvalGraph";
-import { EvalBar, bestMoveArrow as evalBarBestMoveArrow } from "../../../components/analysis/EvalBar";
 import { CoachPanel } from "../../../components/coach/CoachPanel";
 import { ExplanationPanel } from "../../../components/explanations/ExplanationPanel";
 
@@ -20,7 +20,12 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 export default function GameDetailPage() {
   const params = useParams<{ id: string }>();
-  const id = params.id;
+  return <GameReplay key={params.id} id={params.id} />;
+}
+
+function GameReplay({ id }: { id: string }) {
+  const [hintPly, setHintPly] = useState<number | null>(null);
+  const [flipped, setFlipped] = useState(false);
   const [game, setGame] = useState<Game | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -151,7 +156,7 @@ export default function GameDetailPage() {
     () => positions.find((item) => item.ply === ply),
     [positions, ply],
   );
-  const arrow = reportReady ? evalBarBestMoveArrow(selectedPosition) : undefined;
+
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (moves.length === 0) return;
@@ -170,16 +175,16 @@ export default function GameDetailPage() {
     }
   }
 
-  if (loading) return <p role="status" className="animate-pulse text-slate-600">Loading game…</p>;
-  if (error) return <p role="alert" className="text-red-700" data-testid="game-error">{error}</p>;
-  if (!game) return <p role="alert" className="text-red-700">Game not found.</p>;
+  if (loading) return <p role="status" className="animate-pulse text-muted">Loading game…</p>;
+  if (error) return <p role="alert" className="text-error" data-testid="game-error">{error}</p>;
+  if (!game) return <p role="alert" className="text-error">Game not found.</p>;
 
   const running = job?.status === "queued" || job?.status === "running";
 
   return (
     <>
-      <h1 className="text-3xl font-bold">{game.players.white} vs {game.players.black}</h1>
-      <p className="mt-2 text-slate-600">
+      <h1 className="text-3xl font-bold">{gameTitle(game.players)}</h1>
+      <p className="mt-2 text-muted">
         {game.event ?? "Uploaded game"}
         {game.result ? ` · ${game.result}` : ""}
         {game.played_at ? ` · ${game.played_at}` : ""}
@@ -189,7 +194,7 @@ export default function GameDetailPage() {
         {!reportReady && !running && (
           <button
             type="button"
-            className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-300 disabled:opacity-60"
+            className="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-text hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
             data-testid="start-analysis"
             disabled={starting}
             onClick={() => void startAnalysis()}
@@ -200,15 +205,15 @@ export default function GameDetailPage() {
         {running && (
           <div className="flex items-center gap-2" data-testid="analysis-progress" role="status">
             <progress max={1} value={job?.progress ?? 0} className="h-2 w-40" />
-            <span className="text-sm text-slate-600">{Math.round((job?.progress ?? 0) * 100)}%</span>
+            <span className="text-sm text-muted">{Math.round((job?.progress ?? 0) * 100)}%</span>
           </div>
         )}
         {jobError && (
           <div className="flex items-center gap-3" data-testid="analysis-failure">
-            <p role="alert" className="text-sm text-red-700">{jobError}</p>
+            <p role="alert" className="text-sm text-error">{jobError}</p>
             <button
               type="button"
-              className="rounded border border-red-300 px-3 py-1 text-sm text-red-800 hover:bg-red-50"
+              className="rounded border border-error/40 px-3 py-1 text-sm text-error hover:bg-error/10"
               data-testid="retry-analysis"
               onClick={() => void retryAnalysis()}
             >
@@ -220,7 +225,7 @@ export default function GameDetailPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              className="rounded-lg border border-emerald-400 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-60"
+              className="rounded-control border border-success/40 bg-success/10 px-4 py-2 text-sm font-semibold text-success hover:bg-success/10 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-60"
               data-testid="generate-puzzles"
               disabled={generating}
               onClick={() => void generatePuzzles()}
@@ -228,7 +233,7 @@ export default function GameDetailPage() {
               {generating ? "Generating…" : "Generate puzzles from this game"}
             </button>
             {generateState && (
-              <p className="text-sm text-slate-700" data-testid="generate-puzzles-status" role="status">
+              <p className="text-sm text-muted" data-testid="generate-puzzles-status" role="status">
                 {generateState}
               </p>
             )}
@@ -237,42 +242,41 @@ export default function GameDetailPage() {
       </div>
 
       <div
-        className="mt-8 flex flex-col gap-6 md:flex-row"
+        className="mt-8 grid items-start gap-6 md:grid-cols-[1.2fr_1fr]"
         data-testid="replay-controls"
         tabIndex={0}
         role="group"
         aria-label="Game replay. Use Left and Right arrow keys to step plies, Home and End to jump."
         onKeyDown={onKeyDown}
       >
-        <div className="w-full md:w-1/2 relative">
-          <EvalBar
-            selectedPosition={selectedPosition}
-            onArrowClick={() => {}}
+        <div className="min-w-0">
+          <ReplayBoard
+            key={ply}
+            fen={fen}
+            position={selectedPosition}
+            recordedMove={moves[ply - 1]?.uci}
+            flipped={flipped}
+            onFlip={() => setFlipped(!flipped)}
+            suggestion={hintPly === ply ? positions.find(item => item.ply === ply + 1)?.best_move ?? undefined : undefined}
+            onBefore={ply > 0 ? () => {
+              setHintPly(ply - 1);
+              setPly(ply - 1);
+            } : undefined}
           />
-          <div data-testid="board-fen" data-fen={fen} className="sr-only">{fen}</div>
-          <div aria-label="Chessboard" role="img" className="max-w-[min(100%,480px)] ml-10">
-            <Chessboard
-              id="replay-board"
-              position={fen}
-              arePiecesDraggable={false}
-              boardWidth={480}
-              animationDuration={150}
-              customArrows={(arrow ? [arrow] : []) as unknown as []}
-            />
+          <div className="mt-3 flex items-center justify-between gap-2 text-sm">
+            <button className="rounded-control border px-3 py-2 disabled:opacity-40" disabled={!ply} onClick={() => setPly(ply - 1)}>← Previous</button>
+            <span>Ply {ply} of {moves.length}</span>
+            <button className="rounded-control border px-3 py-2 disabled:opacity-40" disabled={ply >= moves.length} onClick={() => setPly(ply + 1)}>Next →</button>
           </div>
-          <p className="mt-3 text-sm text-slate-600">
-            Ply {ply} of {moves.length}
-            <span className="sr-only">, FEN {fen}</span>
-          </p>
         </div>
 
-        <div className="w-full md:w-1/2">
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold">Moves</h2>
-          {moves.length === 0 && <p className="mt-3 text-slate-600">No moves in this game.</p>}
-          <div className="mt-3 max-h-[480px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3">
+          {moves.length === 0 && <p className="mt-3 text-muted">No moves in this game.</p>}
+          <div className="mt-3 max-h-[480px] overflow-y-auto rounded-card border border-line bg-card p-3">
             <table className="w-full table-fixed text-sm" aria-label="Move list">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-600">
+                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                   <th scope="col" className="w-12 px-2 py-2">Move</th>
                   <th scope="col" className="px-2 py-2">White</th>
                   <th scope="col" className="px-2 py-2">Black</th>
@@ -280,13 +284,12 @@ export default function GameDetailPage() {
               </thead>
               <tbody>
                 {moveRows.map((row) => (
-                  <tr key={row.moveNumber} className="border-b border-slate-100 last:border-0">
-                    <th scope="row" className="px-2 py-1 text-left font-medium text-slate-600">
+                  <tr key={row.moveNumber} className="border-b border-line last:border-0">
+                    <th scope="row" className="px-2 py-1 text-left font-medium text-muted">
                       {row.moveNumber}{row.white || !row.black ? "." : "..."}
                     </th>
                     {(["white", "black"] as const).map((side) => {
                       const move = row[side];
-                      const colorName = side === "white" ? "White" : "Black";
                       const position = move && positions.find((item) => item.ply === move.ply);
                       return (
                         <td key={side} className="px-1 py-1">
@@ -294,7 +297,7 @@ export default function GameDetailPage() {
                             <>
                               <button
                                 type="button"
-                                className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-2 focus-visible:outline-blue-700 ${ply === move.ply ? "bg-blue-100 font-semibold text-blue-900" : "text-slate-700 hover:bg-slate-100"}`}
+                                className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-2 focus-visible:outline-accent ${ply === move.ply ? "bg-accent/20 font-semibold text-move-best" : "text-muted hover:bg-raised"}`}
                                 aria-current={ply === move.ply ? "true" : undefined}
                                 data-ply={move.ply}
                                 aria-label={move.san}
@@ -313,7 +316,7 @@ export default function GameDetailPage() {
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-slate-600">Focus this area and use ← → to step, Home / End to jump.</p>
+          <p className="mt-3 text-xs text-muted">Focus this area and use ← → to step, Home / End to jump.</p>
         </div>
       </div>
 

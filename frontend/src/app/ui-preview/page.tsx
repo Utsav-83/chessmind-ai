@@ -1,6 +1,6 @@
 "use client";
 
-import { ChessBoard } from "../../components/newui/board/ChessBoard";
+import { ReplayBoard } from "../../components/analysis/ReplayBoard";
 import { MiniBoard } from "../../components/newui/board/MiniBoard";
 import { MoveList } from "../../components/newui/board/MoveList";
 import { EvalBar } from "../../components/analysis/EvalBar";
@@ -44,29 +44,22 @@ const sampleMoves = [
 
 export default function UIPreviewPage() {
   const [theme, setTheme] = useBoardTheme();
+  const [flipped, setFlipped] = useState(false);
   const [currentPly, setCurrentPly] = useState(0);
 
   return (
     <div className="newui min-h-screen p-8 space-y-10 font-sans">
       <header>
         <h1 className="font-display text-3xl font-bold text-primary mb-2">NewUI Component Preview</h1>
-        <p className="text-muted">Static preview of newui components with hardcoded data</p>
+        <p className="text-muted">Select a piece and a highlighted square to try a move. Open a game from your dashboard to save and analyze a line.</p>
       </header>
 
       <section aria-labelledby="boards-heading">
         <h2 id="boards-heading" className="font-display text-xl font-semibold text-primary mb-4">Boards</h2>
         <div className="flex flex-col md:flex-row gap-8 items-start">
           <Card className="w-full md:w-1/2">
-            <CardTitle className="mb-4">ChessBoard (White orientation)</CardTitle>
-            <div className="flex justify-center">
-              <ChessBoard
-                fen={STARTING_FEN}
-                orientation="white"
-                theme={theme}
-                coordinates
-                viewOnly
-              />
-            </div>
+            <CardTitle className="mb-4">Try a variation</CardTitle>
+            <ReplayBoard preview fen={STARTING_FEN} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
           </Card>
 
           <Card className="w-full md:w-1/2">
@@ -86,7 +79,7 @@ export default function UIPreviewPage() {
         <h2 id="eval-heading" className="font-display text-xl font-semibold text-primary mb-4">EvalBar (Existing Component)</h2>
         <Card>
           <CardTitle className="mb-4">Evaluation Bar with Fixed Position</CardTitle>
-          <div className="flex items-center gap-6">
+          <div className="flex h-48 items-center gap-6">
             <EvalBar selectedPosition={mockPositionAnalysis} visible={true} />
             <div className="text-sm text-muted">
               cp: {mockPositionAnalysis.eval_after.cp} | White win%: ~52%

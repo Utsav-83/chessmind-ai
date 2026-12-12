@@ -1,4 +1,7 @@
 "use client";
+import { UploadCloud, ArrowUpRight, History } from "lucide-react";
+import { PieceSvg } from "../components/newui/board/pieces";
+import { gameTitle, playableGames } from "../lib/playable-games";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
@@ -14,7 +17,7 @@ const cards = [
 ] as const;
 
 export default function HomePage() {
-  const [games, setGames] = useState<Game[]>([]);
+  const [games, setGames] = useState<ReturnType<typeof playableGames>>([]);
   const [listError, setListError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [userColor, setUserColor] = useState<"white" | "black" | "unknown">("unknown");
@@ -43,7 +46,7 @@ export default function HomePage() {
 
   const loadGames = useCallback(() => {
     api<components["schemas"]["GamePage"]>("/api/v1/games")
-      .then((page) => { setGames(page.items); setListError(""); })
+      .then((page) => { setGames(playableGames(page.items)); setListError(""); })
       .catch((cause) => setListError(cause instanceof ApiError ? `${cause.code}: ${cause.message}` : "Games could not be loaded."));
   }, []);
 
@@ -147,21 +150,27 @@ export default function HomePage() {
 
   return (
     <>
-      <p className="text-xs font-bold tracking-[.18em] text-blue-700">YOUR CHESS WORKSPACE</p>
-      <h1 className="mt-3 text-5xl font-bold">Play. Learn. Improve.</h1>
-      <p className="mt-4 text-slate-600">Review games, practice puzzles, and track your progress.</p>
-
-      <section aria-labelledby="upload-heading" className="mt-12 rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-        <h2 id="upload-heading" className="text-xl font-semibold">Upload a game</h2>
-        <p className="mt-2 text-sm text-slate-600">Drop a .pgn file or choose one. One game per file, up to 256 KB.</p>
+      <header className="welcome">
+        <div>
+          <h1>Play. Learn. Improve.</h1>
+          <p>Review games, practice puzzles, and track your progress.</p>
+        </div>
+        <div className="chess-art" aria-hidden>
+          <PieceSvg piece="bR" /><PieceSvg piece="wN" /><PieceSvg piece="wP" />
+        </div>
+      </header>
+      <div className="dashboard-grid">
+      <section aria-labelledby="upload-heading" className="mt-12 rounded-card border border-line bg-card p-7 shadow-none">
+        <h2 id="upload-heading" className="text-xl font-semibold"><UploadCloud aria-hidden />Upload a game</h2>
+        <p className="mt-2 text-sm text-muted">Drop a .pgn file or choose one. One game per file, up to 256 KB.</p>
         <form className="mt-5 grid gap-4" onSubmit={onUpload}>
           <div
-            className={`rounded-xl border-2 border-dashed p-6 text-center ${dragActive ? "border-blue-500 bg-blue-50" : "border-slate-300"}`}
+            className={`rounded-card border-2 border-dashed p-6 text-center ${dragActive ? "border-move-best/40 bg-accent/10" : "border-line"}`}
             onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
             onDragLeave={() => setDragActive(false)}
             onDrop={onDrop}
           >
-            <label className="cursor-pointer text-sm font-medium text-blue-700">
+            <label className="cursor-pointer text-sm font-medium text-move-best">
               Choose PGN file
               <input
                 ref={inputRef}
@@ -172,7 +181,7 @@ export default function HomePage() {
                 onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               />
             </label>
-            <p className="mt-2 text-sm text-slate-600" data-testid="upload-filename">
+            <p className="mt-2 text-sm text-muted" data-testid="upload-filename">
               {file ? file.name : "or drag and drop here"}
             </p>
           </div>
@@ -193,14 +202,14 @@ export default function HomePage() {
               </label>
             </div>
           </fieldset>
-          {uploadError && <p role="alert" className="text-sm text-red-700" data-testid="upload-error">{uploadError}</p>}
+          {uploadError && <p role="alert" className="text-sm text-error" data-testid="upload-error">{uploadError}</p>}
           {uploadedGame && (
-            <p className="text-sm text-green-800" data-testid="upload-success">
+            <p className="text-sm text-success" data-testid="upload-success">
               Uploaded. <Link className="underline" href={`/games/${uploadedGame.id}`}>Open replay</Link>
             </p>
           )}
           <button
-            className="justify-self-start rounded bg-blue-700 px-5 py-3 font-semibold text-white disabled:opacity-60"
+            className="justify-self-start rounded bg-accent px-5 py-3 font-semibold text-accent-text disabled:opacity-60"
             type="submit"
             disabled={uploading}
             data-testid="upload-submit"
@@ -210,39 +219,41 @@ export default function HomePage() {
         </form>
       </section>
 
-      <section aria-labelledby="recent-heading" className="mt-10">
-        <h2 id="recent-heading" className="text-2xl font-semibold">Recent games</h2>
-        {listError && <p role="alert" className="mt-3 text-sm text-red-700">{listError}</p>}
-        <ul className="mt-4 grid gap-4" data-testid="recent-games">
+      <section aria-labelledby="recent-heading" className="rounded-card border border-line bg-card p-7">
+        <h2 id="recent-heading" className="text-2xl font-semibold"><History aria-hidden />Recent games</h2>
+        {listError && <p role="alert" className="mt-3 text-sm text-error">{listError}</p>}
+        <ul className="game-list mt-4 max-h-80 overflow-y-auto" data-testid="recent-games">
           {games.map((game) => (
-            <li key={game.id} className="rounded-xl border border-slate-200 bg-white p-5">
-              <Link className="font-semibold text-blue-700 hover:underline" href={`/games/${game.id}`}>
-                {game.players.white} vs {game.players.black}
+            <li key={game.id} className="rounded-card border border-line bg-card p-5">
+              <Link className="font-semibold text-move-best hover:underline" href={`/games/${game.id}`}>
+                {gameTitle(game.players)}
               </Link>
-              <p className="text-sm text-slate-500">{game.event ?? "Upload"} · {game.result ?? "—"}</p>
+              <p className="text-sm text-muted">{game.event ?? "Upload"} · {game.result ?? "—"} · {game.moveCount} {game.moveCount === 1 ? "move" : "moves"}</p>
             </li>
           ))}
-          {!listError && games.length === 0 && <li className="text-slate-600">No games yet.</li>}
+          {!listError && games.length === 0 && <li className="text-muted">No games yet.</li>}
         </ul>
+        <Link href="/games" className="inline-flex items-center gap-1 mt-4 text-sm text-move-best">View all games <ArrowUpRight size={16} /></Link>
       </section>
+      </div>
 
-      <section aria-labelledby="historical-heading" className="mt-10 rounded-2xl border border-slate-200 bg-white p-7">
+      <section aria-labelledby="historical-heading" className="mt-10 rounded-card border border-line bg-card p-7">
         <h2 id="historical-heading" className="text-xl font-semibold">Historical search</h2>
-        <p className="mt-2 text-sm text-slate-600">Find famous games by player names with optional filters.</p>
+        <p className="mt-2 text-sm text-muted">Find famous games by player names with optional filters.</p>
 
         {sourceUnavailable && (
-          <div className="mt-4 p-4 rounded-lg bg-amber-50 border border-amber-200" role="alert" data-testid="source-unavailable">
-            <p className="text-amber-800 font-medium">Historical source unavailable</p>
-            <p className="mt-1 text-sm text-amber-700">The historical game database is currently unavailable. Please <Link className="underline" href="#upload-heading">upload a PGN</Link> instead.</p>
+          <div className="mt-4 p-4 rounded-control bg-warning/10 border border-warning/40" role="alert" data-testid="source-unavailable">
+            <p className="text-warning font-medium">Historical source unavailable</p>
+            <p className="mt-1 text-sm text-warning">The historical game database is currently unavailable. Please <Link className="underline" href="#upload-heading">upload a PGN</Link> instead.</p>
           </div>
         )}
 
         <form className="mt-4 grid gap-4" onSubmit={onHistoricalSearch} data-testid="historical-search-form">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm font-medium">
-              White player <span className="text-red-500">*</span>
+              White player <span className="text-error">*</span>
               <input
-                className="rounded border border-slate-300 p-3"
+                className="rounded border border-line p-3"
                 type="text"
                 placeholder="e.g. Priya Shah"
                 value={searchWhite}
@@ -252,9 +263,9 @@ export default function HomePage() {
               />
             </label>
             <label className="grid gap-1 text-sm font-medium">
-              Black player <span className="text-red-500">*</span>
+              Black player <span className="text-error">*</span>
               <input
-                className="rounded border border-slate-300 p-3"
+                className="rounded border border-line p-3"
                 type="text"
                 placeholder="e.g. Tomas Berg"
                 value={searchBlack}
@@ -266,7 +277,7 @@ export default function HomePage() {
             <label className="grid gap-1 text-sm font-medium">
               Event
               <input
-                className="rounded border border-slate-300 p-3"
+                className="rounded border border-line p-3"
                 type="text"
                 placeholder="e.g. Harbor Cup"
                 value={searchEvent}
@@ -277,7 +288,7 @@ export default function HomePage() {
             <label className="grid gap-1 text-sm font-medium">
               Year
               <input
-                className="rounded border border-slate-300 p-3"
+                className="rounded border border-line p-3"
                 type="number"
                 placeholder="e.g. 2026"
                 value={searchYear}
@@ -290,7 +301,7 @@ export default function HomePage() {
             <label className="grid gap-1 text-sm font-medium">
               Round
               <input
-                className="rounded border border-slate-300 p-3"
+                className="rounded border border-line p-3"
                 type="text"
                 placeholder="e.g. 3"
                 value={searchRound}
@@ -301,7 +312,7 @@ export default function HomePage() {
             <label className="grid gap-1 text-sm font-medium">
               Result
               <select
-                className="rounded border border-slate-300 p-3"
+                className="rounded border border-line p-3"
                 value={searchResult}
                 onChange={(e) => setSearchResult(e.target.value)}
                 data-testid="search-result"
@@ -315,7 +326,7 @@ export default function HomePage() {
             <label className="grid gap-1 text-sm font-medium">
               Colour
               <select
-                className="rounded border border-slate-300 p-3"
+                className="rounded border border-line p-3"
                 value={searchColor}
                 onChange={(e) => setSearchColor(e.target.value as "white" | "black" | "")}
                 data-testid="search-color"
@@ -326,9 +337,9 @@ export default function HomePage() {
               </select>
             </label>
           </div>
-          {searchError && <p role="alert" className="text-sm text-red-700" data-testid="search-error">{searchError}</p>}
+          {searchError && <p role="alert" className="text-sm text-error" data-testid="search-error">{searchError}</p>}
           <button
-            className="justify-self-start rounded bg-blue-700 px-5 py-3 font-semibold text-white disabled:opacity-60"
+            className="justify-self-start rounded bg-accent px-5 py-3 font-semibold text-accent-text disabled:opacity-60"
             type="submit"
             disabled={searching}
             data-testid="search-submit"
@@ -344,19 +355,19 @@ export default function HomePage() {
               {candidates.map((candidate) => (
                 <li
                   key={candidate.id}
-                  className={`rounded-xl border bg-white p-4 ${selectedCandidate?.id === candidate.id ? "border-blue-400 ring-2 ring-blue-200" : "border-slate-200"}`}
+                  className={`rounded-card border bg-card p-4 ${selectedCandidate?.id === candidate.id ? "border-move-best/40 ring-2 ring-blue-200" : "border-line"}`}
                   data-testid={`candidate-${candidate.id}`}
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <p className="font-semibold text-blue-700">{candidate.white} vs {candidate.black}</p>
-                      <p className="text-sm text-slate-600">
+                      <p className="font-semibold text-move-best">{candidate.white} vs {candidate.black}</p>
+                      <p className="text-sm text-muted">
                         {candidate.event} · {candidate.played_at} · Round {candidate.round ?? "?"} · {candidate.result ?? "—"}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">Source: {candidate.source_name}</p>
+                      <p className="mt-1 text-xs text-muted">Source: {candidate.source_name}</p>
                     </div>
                     <button
-                      className="flex-shrink-0 rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                      className="flex-shrink-0 rounded bg-accent px-4 py-2 text-sm font-semibold text-accent-text hover:bg-accent-hover disabled:opacity-60"
                       onClick={() => setSelectedCandidate(candidate)}
                       disabled={selectedCandidate?.id === candidate.id || importing}
                       data-testid={`select-${candidate.id}`}
@@ -368,10 +379,10 @@ export default function HomePage() {
               ))}
             </ul>
             {selectedCandidate && !importing && !importedGame && (
-              <div className="mt-4 p-4 rounded-lg bg-blue-50 border border-blue-200" data-testid="import-section">
-                <p className="text-sm text-blue-800">Ready to import <strong>{selectedCandidate.white} vs {selectedCandidate.black}</strong> from {selectedCandidate.event} ({selectedCandidate.played_at}).</p>
+              <div className="mt-4 p-4 rounded-control bg-accent/10 border border-move-best/40" data-testid="import-section">
+                <p className="text-sm text-move-best">Ready to import <strong>{selectedCandidate.white} vs {selectedCandidate.black}</strong> from {selectedCandidate.event} ({selectedCandidate.played_at}).</p>
                 <button
-                  className="mt-3 rounded bg-blue-700 px-5 py-2 font-semibold text-white hover:bg-blue-800"
+                  className="mt-3 rounded bg-accent px-5 py-2 font-semibold text-accent-text hover:bg-accent-hover"
                   onClick={() => onImport(selectedCandidate)}
                   data-testid="import-button"
                 >
@@ -380,21 +391,21 @@ export default function HomePage() {
               </div>
             )}
             {importedGame && (
-              <p className="mt-3 text-sm text-green-800" data-testid="import-success">
+              <p className="mt-3 text-sm text-success" data-testid="import-success">
                 Imported. <Link className="underline" href={`/games/${importedGame.id}`}>Open replay</Link>
               </p>
             )}
-            {importing && <p className="mt-3 text-sm text-blue-700" data-testid="importing">Importing…</p>}
-            {importError && <p role="alert" className="mt-3 text-sm text-red-700" data-testid="import-error">{importError}</p>}
+            {importing && <p className="mt-3 text-sm text-move-best" data-testid="importing">Importing…</p>}
+            {importError && <p role="alert" className="mt-3 text-sm text-error" data-testid="import-error">{importError}</p>}
           </div>
         )}
       </section>
 
-      <section className="mt-12 grid gap-5 md:grid-cols-3">
+      <section className="mt-6 grid gap-5 md:grid-cols-3">
         {cards.map(([title, href, description]) => (
-          <Link className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm hover:border-blue-300" key={href} href={href}>
+          <Link className="rounded-card border border-line bg-card p-7 shadow-none hover:border-move-best/40" key={href} href={href}>
             <h2 className="text-xl font-semibold">{title}</h2>
-            <p className="mt-3 text-slate-600">{description}</p>
+            <p className="mt-3 text-muted">{description}</p>
           </Link>
         ))}
       </section>

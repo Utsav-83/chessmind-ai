@@ -301,13 +301,26 @@ class PuzzleWorkflow:
             self.session.add(state)
             await self.session.flush()
         state.hints_used += 1
-        if state.hints_used == 1:
+        previous = await self.session.scalar(
+            select(PuzzleAttempt)
+            .where(PuzzleAttempt.puzzle_id == puzzle.id, PuzzleAttempt.user_id == user_id)
+            .order_by(PuzzleAttempt.attempted_at.desc(), PuzzleAttempt.id.desc())
+            .limit(1)
+        )
+        index = 0
+        used = state.hints_used
+        if previous and previous.status == AttemptStatus.IN_PROGRESS:
+            index = len(previous.submitted_moves)
+            used -= previous.hints_used
+        if not index and used == 1:
             message = f"Theme: {puzzle.theme.replace('_', ' ')}"
             level: Literal["theme", "from_square"] = "theme"
         else:
-            solver_moves = puzzle.solution_json.get("solver_moves", [])
-            first_move = solver_moves[0] if solver_moves else ""
-            message = f"First move from-square: {first_move[:2]}"
+            move = puzzle.solution_json["solver_moves"][index]
+            if used >= (2 if index else 3):
+                message = f"Play from {move[:2]} to {move[2:4]}."
+            else:
+                message = f"Move the piece on {move[:2]}."
             level = "from_square"
         await self.session.commit()
         return message, state.hints_used, level

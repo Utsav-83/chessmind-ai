@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, useCallback, useRef, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { ApiError, api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { mockedDomains } from "../../mocks/config";
@@ -14,61 +14,11 @@ type CoachMessage = {
   isStreaming?: boolean;
 };
 
-const INSUFFICIENT_PREFIX = "Insufficient evidence:";
-
 function referenceToPly(reference: string, positions: PositionAnalysis[]): number | null {
   const asPly = Number(reference);
   if (Number.isInteger(asPly) && asPly > 0) return asPly;
   const byId = positions.find((item) => item.id === reference);
   return byId ? byId.ply : null;
-}
-
-function buildFakeCoachReply(facts: Record<string, unknown>, question: string): string {
-  const played = String(facts.played_move ?? "?");
-  const best = String(facts.best_move ?? "?");
-  const evalBefore = String(facts.eval_before ?? "?");
-  const evalAfter = String(facts.eval_after ?? "?");
-  const loss = typeof facts.eval_loss === "number" ? facts.eval_loss : 0;
-  const label = String(facts.label ?? "");
-  const pv = Array.isArray(facts.pv) ? facts.pv.join(" ") : "";
-  const ply = typeof facts.ply === "number" ? facts.ply : 0;
-
-  const lowerQ = question.toLowerCase();
-  const isAboutMove = lowerQ.includes("move") || lowerQ.includes("play") || lowerQ.includes("why");
-  const isAboutMistake = lowerQ.includes("mistake") || lowerQ.includes("blunder") || lowerQ.includes("weak");
-  const isAboutAlternative = lowerQ.includes("instead") || lowerQ.includes("better") || lowerQ.includes("alternative");
-  const isAboutLearn = lowerQ.includes("learn") || lowerQ.includes("lesson") || lowerQ.includes("concept");
-
-  const lines: string[] = [];
-
-  if (isAboutMove || isAboutMistake || isAboutAlternative) {
-    lines.push(`At ply ${ply}, you played ${played} (${label}). The engine's top choice was ${best}${pv ? `, with the idea ${pv}` : ""}.`);
-    if (loss > 0) {
-      lines.push(`That move drops the evaluation from ${evalBefore} to ${evalAfter} — a loss of about ${Math.round(loss)} centipawns.`);
-    }
-  }
-
-  if (isAboutAlternative || (!isAboutMove && !isAboutMistake)) {
-    lines.push(`Instead, ${best} keeps the position solid.`);
-    if (pv) lines.push(`The main line runs ${pv}.`);
-  }
-
-  if (isAboutLearn) {
-    if (label.includes("blunder")) {
-      lines.push(`The lesson: always check for tactical shots before committing. ${played} allowed a concrete threat that ${best} would have prevented.`);
-    } else if (label.includes("inaccuracy")) {
-      lines.push(`The lesson: small inaccuracies add up. ${played} wasn't terrible, but ${best} would have kept more tension.`);
-    } else {
-      lines.push(`The lesson: when in doubt, compare your move with the engine's top line. The difference here is about ${Math.round(loss)} centipawns.`);
-    }
-  }
-
-  if (!isAboutMove && !isAboutMistake && !isAboutAlternative && !isAboutLearn) {
-    lines.push(`Looking at this game, the biggest swing was around ply ${ply} where ${played} (${label}) was played instead of ${best}.`);
-    if (loss > 0) lines.push(`That cost about ${Math.round(loss)} centipawns.`);
-  }
-
-  return lines.join(" ");
 }
 
 export function CoachPanel({
@@ -189,12 +139,12 @@ export function CoachPanel({
 
   return (
     <section
-      className="rounded-xl border border-slate-200 bg-white p-4"
+      className="rounded-card border border-line bg-card p-4"
       data-testid="coach-panel"
       aria-label="Coach chat"
     >
-      <h2 className="text-lg font-semibold text-slate-800">Coach</h2>
-      <p className="mt-1 text-sm text-slate-600">Ask about the selected game. Answers stay inside the verified analysis packet.</p>
+      <h2 className="text-lg font-semibold text-primary">Coach</h2>
+      <p className="mt-1 text-sm text-muted">Ask about the selected game. Answers stay inside the verified analysis packet.</p>
 
       <form className="mt-3 flex flex-wrap gap-2" onSubmit={onSubmit}>
         <label className="sr-only" htmlFor="coach-question">
@@ -203,7 +153,7 @@ export function CoachPanel({
         <input
           id="coach-question"
           name="question"
-          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-blue-700"
+          className="min-w-0 flex-1 rounded-control border border-line px-3 py-2 text-sm text-primary placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
           placeholder="Why was g4 a mistake?"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
@@ -212,7 +162,7 @@ export function CoachPanel({
         />
         <button
           type="submit"
-          className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-300 disabled:opacity-60"
+          className="rounded-control bg-accent px-4 py-2 text-sm font-semibold text-accent-text hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
           data-testid="coach-ask"
           disabled={sending || question.trim().length === 0}
         >
@@ -221,26 +171,26 @@ export function CoachPanel({
       </form>
 
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700" data-testid="coach-error">
+        <p role="alert" className="mt-2 text-sm text-error" data-testid="coach-error">
           {error}
         </p>
       )}
 
       <div className="mt-4 grid gap-3" data-testid="coach-thread" aria-live="polite">
         {messages.length === 0 && (
-          <p className="text-sm text-slate-600" data-testid="coach-empty">
+          <p className="text-sm text-muted" data-testid="coach-empty">
             No questions yet. Try asking why a move was weak in this game.
           </p>
         )}
         {messages.map((message, index) => (
           <article
             key={`${message.role}-${index}`}
-            className={`rounded-lg border p-3 text-sm ${
+            className={`rounded-control border p-3 text-sm ${
               message.role === "user"
-                ? "border-blue-200 bg-blue-50 text-blue-950"
+                ? "border-move-best/40 bg-accent/10 text-move-best"
                 : message.insufficient
-                ? "border-amber-300 bg-amber-50 text-amber-950"
-                : "border-slate-200 bg-slate-50 text-slate-800"
+                ? "border-warning/40 bg-warning/10 text-warning"
+                : "border-line bg-raised text-primary"
             }${message.isStreaming ? " animate-pulse" : ""}`}
             data-testid={message.role === "user" ? "coach-question-item" : message.insufficient ? "coach-insufficient" : "coach-answer"}
           >
@@ -257,7 +207,7 @@ export function CoachPanel({
                     <button
                       key={reference}
                       type="button"
-                      className="rounded border border-blue-300 bg-white px-2 py-1 text-xs font-medium text-blue-900 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-700"
+                      className="rounded border border-move-best/40 bg-card px-2 py-1 text-xs font-medium text-move-best hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-accent"
                       data-testid={`coach-reference-${ply}`}
                       onClick={() => onSelectPly(ply)}
                     >

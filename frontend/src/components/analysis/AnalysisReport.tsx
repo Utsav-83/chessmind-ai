@@ -7,18 +7,18 @@ type Job = components["schemas"]["Job"];
 type PositionAnalysis = components["schemas"]["PositionAnalysis"];
 
 const LABEL_META: Record<string, { text: string; icon: string; className: string }> = {
-  best: { text: "Best", icon: "★", className: "bg-emerald-100 text-emerald-900 border-emerald-300" },
-  good: { text: "Good", icon: "✓", className: "bg-sky-100 text-sky-900 border-sky-300" },
-  inaccuracy: { text: "Inaccuracy", icon: "!", className: "bg-amber-100 text-amber-900 border-amber-300" },
-  mistake: { text: "Mistake", icon: "!!", className: "bg-orange-100 text-orange-900 border-orange-300" },
-  blunder: { text: "Blunder", icon: "✗", className: "bg-red-100 text-red-900 border-red-300" },
+  best: { text: "Best", icon: "★", className: "bg-success/10 text-success border-success/40" },
+  good: { text: "Good", icon: "✓", className: "bg-move-good/10 text-move-good border-move-good/40" },
+  inaccuracy: { text: "Inaccuracy", icon: "?!", className: "bg-warning/10 text-warning border-warning/40" },
+  mistake: { text: "Mistake", icon: "?", className: "bg-move-mistake/10 text-move-mistake border-move-mistake/40" },
+  blunder: { text: "Blunder", icon: "??", className: "bg-error/10 text-error border-error/40" },
 };
 
 const LABEL_ORDER: string[] = ["blunder", "mistake", "inaccuracy", "good"];
 const LABEL_RANK: Record<string, number> = { blunder: 0, mistake: 1, inaccuracy: 2, good: 3 };
 
 export function LabelBadge({ label }: { label: string }) {
-  const meta = LABEL_META[label] ?? { text: label, icon: "•", className: "bg-slate-100 text-slate-800 border-slate-300" };
+  const meta = LABEL_META[label] ?? { text: label, icon: "•", className: "bg-raised text-primary border-line" };
   return (
     <span
       className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${meta.className}`}
@@ -138,17 +138,17 @@ export function AnalysisReport({
 
   return (
     <section className="mt-8 grid gap-6" aria-label="Analysis report" data-testid="analysis-report">
-      <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="game-summary">
-        <h3 className="text-sm font-semibold text-slate-700">Game summary</h3>
-        <p className="mt-2 text-sm text-slate-700">{sentence}</p>
+      <div className="rounded-card border border-line bg-card p-4" data-testid="game-summary">
+        <h3 className="text-sm font-semibold text-muted">Game summary</h3>
+        <p className="mt-2 text-sm text-muted">{sentence}</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="summary-card">
-          <h3 className="text-sm font-semibold text-slate-700">Summary</h3>
+        <div className="rounded-card border border-line bg-card p-4" data-testid="summary-card">
+          <h3 className="text-sm font-semibold text-muted">Summary</h3>
           <ul className="mt-2 flex flex-wrap gap-2">
             {Object.entries(summary.counts).map(([label, count]) => (
-              <li key={label} className="flex items-center gap-1 text-sm text-slate-700">
+              <li key={label} className="flex items-center gap-1 text-sm text-muted">
                 <LabelBadge label={label} />
                 <span>{count}</span>
               </li>
@@ -156,7 +156,7 @@ export function AnalysisReport({
           </ul>
           <div className="mt-3 space-y-1">
             {summary.whiteCount > 0 && (
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-muted">
                 White gave away {summary.meanLossWhite}% win chance per move on average{" "}
                 <span title="This app's own estimate; it will not match other sites." className="underline underline-offset-4">
                   Accuracy (estimate): {accuracyEstimate(summary.meanLossWhite)}
@@ -164,7 +164,7 @@ export function AnalysisReport({
               </p>
             )}
             {summary.blackCount > 0 && (
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-muted">
                 Black gave away {summary.meanLossBlack}% win chance per move on average{" "}
                 <span title="This app's own estimate; it will not match other sites." className="underline underline-offset-4">
                   Accuracy (estimate): {accuracyEstimate(summary.meanLossBlack)}
@@ -174,10 +174,10 @@ export function AnalysisReport({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <h3 className="text-sm font-semibold text-slate-700">Engine evidence</h3>
+        <div className="rounded-card border border-line bg-card p-4">
+          <h3 className="text-sm font-semibold text-muted">Engine evidence</h3>
           {selected ? (
-            <dl className="mt-2 grid gap-1 text-sm text-slate-700" data-testid="engine-evidence">
+            <dl className="mt-2 grid gap-1 text-sm text-muted" data-testid="engine-evidence">
               <div className="flex justify-between gap-3"><dt>Ply</dt><dd data-testid="evidence-ply">{selected.ply}</dd></div>
               <div className="flex justify-between gap-3"><dt>Played</dt><dd data-testid="evidence-played">{sanFromUci(selected.fen, selected.played_move)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Best</dt><dd data-testid="evidence-best">{sanFromUci(selected.fen, selected.best_move)}</dd></div>
@@ -188,34 +188,34 @@ export function AnalysisReport({
               <div className="flex justify-between gap-3"><dt>Label</dt><dd><LabelBadge label={selected.label} /></dd></div>
             </dl>
           ) : (
-            <p className="mt-2 text-sm text-slate-600">No position selected.</p>
+            <p className="mt-2 text-sm text-muted">No position selected.</p>
           )}
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <h3 className="text-sm font-semibold text-slate-700">Critical moments</h3>
+      <div className="rounded-card border border-line bg-card p-4">
+        <h3 className="text-sm font-semibold text-muted">Critical moments</h3>
         {criticals.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-600">No critical moments in this report.</p>
+          <p className="mt-2 text-sm text-muted">No critical moments in this report.</p>
         ) : (
           <ul className="mt-2 flex flex-wrap gap-2 flex-col md:flex-row">
             {criticals.map((item) => {
               const { move, side } = moveOfPly(item.ply);
               const loss = item.eval_loss ?? 0;
               return (
-                <li key={item.id} className="rounded border border-slate-200 bg-white p-3 flex flex-col gap-1">
-                  <p className="text-sm text-slate-700">
+                <li key={item.id} className="rounded border border-line bg-card p-3 flex flex-col gap-1">
+                  <p className="text-sm text-muted">
                     Move {move} · {side} played {sanFromUci(item.fen, item.played_move)} —{" "}
                     <span className="font-semibold">{LABEL_META[item.label].text}</span>
                   </p>
                   {item.best_move ? (
-                    <p className="text-sm text-slate-600">
+                    <p className="text-sm text-muted">
                       Best was {sanFromUci(item.fen, item.best_move)} · cost about {Math.round(loss)}% win chance
                     </p>
                   ) : null}
                   <button
                     type="button"
-                    className="mt-2 rounded border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700"
+                    className="mt-2 rounded border border-line bg-card px-3 py-1 text-sm text-muted hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent"
                     data-testid={`critical-ply-${item.ply}`}
                     onClick={() => onSelectPly(item.ply)}
                   >
@@ -228,24 +228,24 @@ export function AnalysisReport({
         )}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="engine-footer">
-        <p className="text-sm text-slate-700">
+      <div className="rounded-card border border-line bg-card p-4" data-testid="engine-footer">
+        <p className="text-sm text-muted">
           Analysed with {job?.engine_name ?? "Stockfish"} at depth {job?.depth ?? 16}
           {whiteWinChance != null ? ` · After this move, White has about ${whiteWinChance}% chance to win` : ""}
         </p>
         {whiteWinChance != null && selected ? (
           <div className="mt-2 flex items-center gap-2">
-            <div className="w-24 h-2 rounded-full border border-slate-200 overflow-hidden flex">
-              <div className="h-full bg-blue-600" data-testid="wp-bar-white" style={{ width: `${Math.max(whiteWinChance, 0)}%` }}></div>
-              <div className="h-full bg-rose-600" data-testid="wp-bar-black" style={{ width: `${Math.max(100 - whiteWinChance, 0)}%` }}></div>
+            <div className="w-24 h-2 rounded-full border border-line overflow-hidden flex">
+              <div className="h-full bg-white" data-testid="wp-bar-white" style={{ width: `${Math.max(whiteWinChance, 0)}%` }}></div>
+              <div className="h-full bg-slate-900" data-testid="wp-bar-black" style={{ width: `${Math.max(100 - whiteWinChance, 0)}%` }}></div>
             </div>
-            <p className="text-xs text-slate-600">White {whiteWinChance}% · Black {100 - whiteWinChance}%</p>
+            <p className="text-xs text-muted">White {whiteWinChance}% · Black {100 - whiteWinChance}%</p>
           </div>
         ) : null}
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer underline underline-offset-4">Technical details</summary>
-          <pre className="mt-1 break-all text-slate-600">{JSON.stringify(job?.settings_json ?? {}, null, 2)}</pre>
-          <p className="mt-1 text-slate-500">
+          <pre className="mt-1 break-all text-muted">{JSON.stringify(job?.settings_json ?? {}, null, 2)}</pre>
+          <p className="mt-1 text-muted">
             Classification thresholds (D4, win-probability points lost): best &lt; 1, good &lt; 5, inaccuracy &lt; 10, mistake &lt; 20, blunder &ge; 20.
           </p>
         </details>

@@ -21,6 +21,13 @@ test("FR-08 navigation visits every primary section", async ({ page }) => {
   for (const [label, heading] of [["Games", "Games"], ["Puzzles", "Puzzles"], ["Learning", "Learning"], ["Dashboard", "Play. Learn. Improve."]] as const) {
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: label }).click();
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    const current = page.getByRole("navigation").getByRole("link", { name: label });
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (label === "Puzzles") {
+      await expect(page.getByTestId("puzzle-board").locator("[data-square]")).toHaveCount(64);
+    }
   }
   expect(errors).toEqual([]);
 });

@@ -1,53 +1,78 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../auth/context";
 
+import { LayoutDashboard, Library, Puzzle, ChartNoAxesCombined, LogOut, Sun, Moon } from "lucide-react";
+import { PieceSvg } from "../components/newui/board/pieces";
+
+const icons = [LayoutDashboard, Library, Puzzle, ChartNoAxesCombined];
 const navigation = [["Dashboard", "/"], ["Games", "/games"], ["Puzzles", "/puzzles"], ["Learning", "/learning"]] as const;
 const publicPaths = new Set(["/login", "/register", "/ui-preview"]);
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const { user, ready, logout } = useAuth();
+  const [light, setLight] = useState(false);
+  useEffect(() => {
+    setLight(localStorage.getItem("chessmind-theme") === "light");
+  }, []);
+  useEffect(() => {
+    document.body.dataset.theme = light ? "light" : "dark";
+  }, [light]);
   const pathname = usePathname();
+  const isAuthPage = pathname === "/login" || pathname === "/register";
   const router = useRouter();
   const isPublic = publicPaths.has(pathname);
 
   useEffect(() => {
     if (!ready) return;
     if (!user && !isPublic) router.replace("/login");
-    if (user && isPublic) router.replace("/");
-  }, [ready, user, isPublic, pathname, router]);
+    if (user && isAuthPage) router.replace("/");
+  }, [ready, user, isPublic, isAuthPage, router]);
 
   if (!ready) return <div role="status" className="p-8 text-slate-600">Loading…</div>;
-  if ((!user && !isPublic) || (user && isPublic)) {
+  if ((!user && !isPublic) || (user && isAuthPage)) {
     return <div role="status" className="p-8 text-slate-600">Redirecting…</div>;
   }
 
   return (
     <>
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-5 px-6 py-5">
-          <Link className="text-xl font-bold" href="/">ChessMind AI</Link>
-          <div className="flex flex-wrap items-center gap-5">
-            <nav aria-label="Main navigation" className="flex gap-7">
-              {navigation.map(([name, href]) => (
-                <Link className="text-slate-600 hover:text-blue-700" key={href} href={href}>{name}</Link>
-              ))}
+      <header className="site-header">
+        <div className="container-row">
+          <Link className="brand" href="/">
+            <span aria-hidden><PieceSvg piece="wN" /></span>ChessMind AI
+          </Link>
+          {!isAuthPage && (
+            <nav aria-label="Main navigation">
+              {navigation.map(([name, href], index) => {
+                const Icon = icons[index];
+                const current = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+                return (
+                  <Link key={href} href={href} aria-current={current ? "page" : undefined}>
+                    <Icon size={18} aria-hidden />{name}
+                  </Link>
+                );
+              })}
             </nav>
-            {user && (
-              <button
-                type="button"
-                className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:border-blue-400"
-                onClick={() => { void logout().finally(() => router.replace("/login")); }}
-              >
-                Log out
-              </button>
-            )}
+          )}
+          <div className="account-actions">
+            <button aria-label={light ? "Use dark theme" : "Use light theme"} onClick={() => {
+              localStorage.setItem("chessmind-theme", light ? "dark" : "light");
+              setLight(!light);
+            }}>
+              {light ? <Moon size={18} /> : <Sun size={18} />}
+            </button>
+            {user && <button onClick={() => void logout().finally(() => router.replace("/login"))}>
+              <LogOut size={16} aria-hidden />Log out
+            </button>}
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-16">{children}</main>
+      <main className={isAuthPage ? "auth-screen" : "workspace"}>
+        {isAuthPage && <div className="auth-art" aria-hidden><PieceSvg piece="wN" /></div>}
+        {children}
+      </main>
     </>
   );
 }

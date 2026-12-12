@@ -1,30 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { uciFromDrop, buildSanFromSolution } from "./PuzzlePlay";
+import { isUci, buildSanFromSolution } from "./PuzzlePlay";
 
-describe("uciFromDrop", () => {
-  // White pawn to last rank (8th) - should append q
-  it("white pawn dropped on 8th rank appends 'q'", () => {
-    const result = uciFromDrop("e7", "e8", "wp");
-    expect(result).toBe("e7e8q");
-  });
+it.each(["q", "r", "b", "n"])("FR-13 accepts promotion to %s for either color", piece => {
+  expect(isUci("e7e8" + piece)).toBe(true);
+  expect(isUci("e2e1" + piece)).toBe(true);
+});
 
-  // Black pawn to last rank (1st) - should append q
-  it("black pawn dropped on 1st rank appends 'q'", () => {
-    const result = uciFromDrop("e2", "e1", "bp");
-    expect(result).toBe("e2e1q");
-  });
-
-  // Non-pawn to last rank - should NOT append q
-  it("non-pawn (knight) dropped on last rank does not append 'q'", () => {
-    const result = uciFromDrop("g1", "g8", "wN");
-    expect(result).toBe("g1g8");
-  });
-
-  // Pawn to non-last rank - should NOT append q
-  it("pawn dropped on non-last rank does not append 'q'", () => {
-    const result = uciFromDrop("e2", "e4", "wp");
-    expect(result).toBe("e2e4");
-  });
+it("FR-13 rejects king promotion", () => {
+  expect(isUci("e7e8k")).toBe(false);
 });
 
 describe("buildSanFromSolution", () => {

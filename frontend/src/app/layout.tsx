@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "ChessMind AI", description: "Your ch
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>
+      <body className="newui">
         <MockProvider>
           <AuthProvider>
             <Shell>{children}</Shell>

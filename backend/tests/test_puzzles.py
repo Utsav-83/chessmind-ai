@@ -152,6 +152,9 @@ async def test_FR_13_multimove_attempt_resumes_after_engine_reply_without_early_
     first_body = first.json()
     assert first_body["status"] == "in_progress"
     assert first_body["engine_reply"] == "g8h8"
+    url = f"/api/v1/puzzles/{puzzle.id}/hint"
+    assert (await client.post(url)).json()["hint"] == "Move the piece on h6."
+    assert (await client.post(url)).json()["hint"] == "Play from h6 to h7."
     assert first_body.get("solution_json") is None
     assert "h6h7" not in first.text
 
@@ -188,3 +191,17 @@ async def test_FR_12_other_users_puzzle_returns_404(
         )
         assert response.status_code == 404, response.text
 
+
+@pytest.mark.asyncio
+async def test_FR_13_final_hint_names_the_move(
+    client: AsyncClient, auth_token: str, db_session: AsyncSession
+) -> None:
+    puzzle = _verified_fixture()
+    db_session.add(puzzle)
+    await db_session.commit()
+    url = f"/api/v1/puzzles/{puzzle.id}/hint"
+    for _ in range(2):
+        hint = await client.post(url)
+        assert "a8" not in hint.json()["hint"]
+    final = await client.post(url)
+    assert final.json()["hint"] == "Play from a1 to a8."

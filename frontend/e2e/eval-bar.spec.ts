@@ -68,7 +68,7 @@ test.describe("EvalBar", () => {
     await expect(page.locator('[data-testid="analysis-progress"]')).toBeVisible({ timeout: 15_000 });
     await page.waitForSelector('[data-testid="eval-graph"]', { timeout: 60_000 });
 
-    let evalLabel = page.locator('[data-testid="eval-bar-label"]');
+    const evalLabel = page.locator('[data-testid="eval-bar-label"]');
     await expect(evalLabel).toContainText(/M/, { timeout: 15_000 });
 
     await page.keyboard.press("ArrowLeft"); // ply 6
@@ -109,20 +109,72 @@ test.describe("EvalBar", () => {
     }
   });
 
-  test("eval bar shows 'Analysis not available' when no analysis data", async ({ page }) => {
+  test("FR-04 live evaluation works before saved game analysis", async ({ page }) => {
     await registerFresh(page);
     await uploadPgn(page, "1. e4 e5 1-0", "no-analysis.pgn");
     await page.getByTestId("upload-success").getByRole("link", { name: "Open replay" }).click({ timeout: 15_000 });
     await expect(page.getByRole("heading", { name: /vs/ })).toBeVisible({ timeout: 15_000 });
 
-    // Do NOT start analysis - verify the neutral bar is shown
-    await expect(page.locator('[data-testid="eval-bar"]')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('[data-testid="eval-bar-label"]')).toContainText("N/A", { timeout: 15_000 });
-    await expect(page.locator('[data-testid="eval-bar-white"]')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('[data-testid="eval-bar-black"]')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('[data-testid="eval-bar"]')).toHaveAttribute("aria-label", "Analysis not available for this position", { timeout: 15_000 });
+    await expect(page.getByTestId("eval-bar")).toBeVisible();
+    if (process.env.STOCKFISH_PATH) {
+      await expect(page.getByTestId("engine-line").first()).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId("eval-bar-label")).not.toHaveText("N/A");
+    }
 
     // Arrow should NOT be visible when there's no analysis
     await expect(page.locator('[data-testid="eval-bar-arrow"]')).toHaveCount(0);
   });
+});
+test("FR-08 explores a legal variation and restores the uploaded position", async ({ page }) => {
+  await registerFresh(page);
+  await uploadPgn(page, "1. f3 e5 2. g4 Qh4# 0-1");
+  await page.getByRole("link", { name: "Open replay" }).click();
+  await page.getByRole("button", { name: "g4", exact: true }).click();
+  const fen = await page.getByTestId("board-fen").getAttribute("data-fen");
+  await expect(page.locator("[data-square]")).toHaveCount(64);
+  await page.locator('[data-square="b8"]').click();
+  await expect(page.locator('[data-square="c6"]')).toHaveAttribute("data-legal", "true");
+  await page.locator('[data-square="c6"]').click();
+  await expect(page.getByTestId("variation-line")).toContainText("Nc6");
+  if (process.env.STOCKFISH_PATH) {
+    const first = page.getByTestId("engine-line").first();
+    await expect(first).toContainText("3.", { timeout: 15000 });
+    await expect(page.getByTestId("eval-bar-label")).not.toHaveText("N/A");
+    await first.click();
+    await expect(first).toContainText("3...", { timeout: 15000 });
+    await page.getByRole("button", { name: "Undo move" }).click();
+  }
+  await expect(page.getByTestId("board-fen")).not.toHaveAttribute("data-fen", fen!);
+  await page.getByRole("button", { name: "Flip board" }).click();
+  await expect(page.locator('[data-square="c6"] svg')).toBeVisible();
+  await page.getByRole("button", { name: "Return to game" }).click();
+  await expect(page.getByTestId("board-fen")).toHaveAttribute("data-fen", fen!);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const squares = page.locator("[data-square]");
+  const grid = await squares.evaluateAll((nodes) => {
+    const rects = nodes.map((node) => node.getBoundingClientRect());
+    return [new Set(rects.map(r => r.x)).size, new Set(rects.map(r => r.y)).size];
+  });
+  expect(grid).toEqual([8, 8]);
+  await page.locator('[data-square="b8"]').click();
+  await page.locator('[data-square="c6"]').click();
+  const after = await page.getByTestId("board-fen").getAttribute("data-fen");
+  await page.getByRole("button", {name: "Save variation as a game"}).click();
+  const savedGame = page.getByRole("link", { name: "Open variation for analysis" });
+  const savedPath = await savedGame.getAttribute("href");
+  await savedGame.click();
+  await expect(page).toHaveURL(savedPath!);
+  await expect(page.getByTestId("variation-line")).toHaveCount(0);
+  await expect(page.getByTestId("board-fen")).toHaveAttribute("data-fen", after!);
+  await page.getByTestId("start-analysis").click();
+  await expect(page.getByTestId("eval-graph")).toBeVisible({timeout: 15000});
+});
+
+test("FR-08 signed-in players can try moves on the preview board", async ({ page }) => {
+  await registerFresh(page);
+  await page.goto("/ui-preview");
+  await page.locator('[data-square="e2"]').first().click();
+  await page.locator('[data-square="e4"]').first().click();
+  await expect(page.getByTestId("variation-line")).toContainText("e4");
 });

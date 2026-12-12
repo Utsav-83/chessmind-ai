@@ -19,7 +19,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
   // Don't render children until MSW is ready to intercept requests
   if (!ready) return <div className="p-8">Loading…</div>;
   const badge = mockedDomains.length > 0 ? (
-    <aside className="sticky top-0 z-50 bg-amber-300 px-4 py-2 text-center text-sm font-bold text-amber-950">
+    <aside className="bg-warning/10 px-4 py-1 text-center text-xs font-medium text-warning">
       MOCK DATA: {mockedDomains.join(", ")}
     </aside>
   ) : null;

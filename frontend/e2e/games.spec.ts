@@ -111,3 +111,18 @@ test("NFR-10 axe-core reports no critical or serious violations on replay", asyn
   const blocking = results.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious");
   expect(blocking, JSON.stringify(blocking, null, 2)).toEqual([]);
 });
+
+test("FR-03 demo library opens playable games from both sites", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_MOCK_DOMAINS === "", "Demo library is local to mock mode");
+  await page.goto("/games");
+  const games = page.locator(".game-list li");
+  await expect(games.filter({ hasText: "Lichess" })).toHaveCount(6);
+  await expect(games.filter({ hasText: "Chess.com" })).toHaveCount(6);
+  await expect(games.first()).toContainText(/\d+ moves/);
+  const title = "Utsav_8391 (1471) vs Zh0000pa (1467)";
+  await expect(page.getByRole("link", { name: "MR_D3VIL (1777) vs Tarunverma5 (1500)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "sarthakjain73 (1394) vs Utsav_8391 (1431)" })).toBeVisible();
+  await page.getByRole("link", { name: title }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.locator("[data-square]")).toHaveCount(64);
+});

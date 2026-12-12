@@ -208,3 +208,15 @@
 - Known gaps: Browser walkthrough and database seeding were not run.
 - New decisions: None.
 - Date: 2026-11-27
+
+- Prompt FR-03/FR-04/FR-13, practice library and puzzle review.
+- Works: final hint arrows, queen artwork, piece-only drag, review variations, curated demo games.
+- Known gaps: review requires python-chess and STOCKFISH_PATH on the Next server. Real session integration untested.
+- New decisions: D21 and D22.
+- Date: 2026-12-12
+
+- Prompt FR-04/FR-08/FR-13, game analysis and board interaction.
+- Works: live scores and lines for variations, puzzle history, pointer gestures and promotion choices.
+- Known gaps: mobile interaction checked through browser emulation only.
+- New decision: D23.
+- Date: 2026-12-12

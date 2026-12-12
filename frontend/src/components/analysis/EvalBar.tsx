@@ -29,32 +29,34 @@ export function evalBarAriaLabel(wp: number): string {
 /** Vertical evaluation bar component. */
 interface EvalBarProps {
   /** The currently selected position analysis, or undefined if none. */
-  selectedPosition: PositionAnalysis | undefined;
+  selectedPosition?: PositionAnalysis;
+  evaluation?: Evaluation;
+  flipped?: boolean;
   /** Whether the bar should be shown (e.g., when analysis is ready). */
   visible?: boolean;
   /** Callback when the user clicks the best-move arrow (optional, for external handling). */
   onArrowClick?: () => void;
 }
 
-export function EvalBar({ selectedPosition, visible = true, onArrowClick }: EvalBarProps) {
+export function EvalBar({ selectedPosition, evaluation, visible = true, flipped = false, onArrowClick }: EvalBarProps) {
   if (!visible) return null;
 
   // No analysis data available - show neutral bar with message
-  if (!selectedPosition) {
+  const evalAfter = evaluation ?? selectedPosition?.eval_after;
+  if (!evalAfter) {
     const ariaLabel = "Analysis not available for this position";
     return (
-      <div className="relative" style={{ width: "2.5rem" }}>
+      <div className="relative h-full w-9">
         <div
-          className="eval-bar absolute top-0 bottom-0 left-0 w-8 flex flex-col items-center justify-between p-2"
+          className="eval-bar absolute top-0 bottom-0 left-0 w-8 flex flex-col items-center justify-between p-0.5"
           role="img"
           aria-label={ariaLabel}
-          style={{ left: "-2.5rem" }}
           data-testid="eval-bar"
         >
-          <div className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider text-center" data-testid="eval-bar-label">
+          <div className="text-[10px] font-semibold text-muted uppercase tracking-wider text-center" data-testid="eval-bar-label">
             {"N/A"}
           </div>
-          <div className="flex-1 w-full relative flex-col-reverse flex" data-testid="eval-bar-fill">
+          <div className={`flex-1 w-full relative flex overflow-hidden rounded border border-slate-400 ${flipped ? "flex-col" : "flex-col-reverse"}`} data-testid="eval-bar-fill">
             <div
               className="h-full bg-slate-300 min-h-[1px]"
               style={{ height: "50%" }}
@@ -72,7 +74,6 @@ export function EvalBar({ selectedPosition, visible = true, onArrowClick }: Eval
     );
   }
 
-  const evalAfter = selectedPosition.eval_after;
   const wp = Math.round(winProbability(evalAfter));
   const evalText = formatEval(evalAfter);
   const ariaLabel = evalBarAriaLabel(wp);
@@ -82,25 +83,24 @@ export function EvalBar({ selectedPosition, visible = true, onArrowClick }: Eval
   const blackHeight = `${100 - wp}%`;
 
   return (
-    <div className="relative" style={{ width: "2.5rem" }}>
+    <div className="relative h-full w-9">
       <div
-        className="eval-bar absolute top-0 bottom-0 left-0 w-8 flex flex-col items-center justify-between p-2"
+        className="eval-bar absolute top-0 bottom-0 left-0 w-8 flex flex-col items-center justify-between p-0.5"
         role="img"
         aria-label={ariaLabel}
-        style={{ left: "-2.5rem" }}
         data-testid="eval-bar"
       >
-        <div className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider text-center" data-testid="eval-bar-label">
+        <div className="text-[10px] font-semibold text-muted uppercase tracking-wider text-center" data-testid="eval-bar-label">
           {evalText}
         </div>
-        <div className="flex-1 w-full relative flex-col-reverse flex" data-testid="eval-bar-fill">
+        <div className={`flex-1 w-full relative flex overflow-hidden rounded border border-slate-400 ${flipped ? "flex-col" : "flex-col-reverse"}`} data-testid="eval-bar-fill">
           <div
-            className="h-full bg-blue-600 min-h-[1px]"
+            className="h-full bg-white min-h-[1px]"
             style={{ height: whiteHeight }}
             data-testid="eval-bar-white"
           />
           <div
-            className="h-full bg-rose-600 min-h-[1px]"
+            className="h-full bg-slate-900 min-h-[1px]"
             style={{ height: blackHeight }}
             data-testid="eval-bar-black"
           />
@@ -109,7 +109,7 @@ export function EvalBar({ selectedPosition, visible = true, onArrowClick }: Eval
       {onArrowClick && arrow && (
         <button
           type="button"
-          className="eval-bar-arrow absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-lg opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity duration-150"
+          className="eval-bar-arrow absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-lg hover:bg-amber-400 transition-opacity duration-150"
           onClick={onArrowClick}
           aria-label={`Show best move ${sanFromUci(selectedPosition?.fen ?? "", selectedPosition?.best_move)}`}
           data-testid="eval-bar-arrow"

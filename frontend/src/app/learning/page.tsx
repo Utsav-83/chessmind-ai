@@ -82,7 +82,7 @@ export default function LearningPage() {
     return (
       <>
         <h1 className="text-4xl font-bold">Learning</h1>
-        <div role="status" className="mt-8 text-slate-600">Loading your learning profile…</div>
+        <div role="status" className="mt-8 text-muted">Loading your learning profile…</div>
       </>
     );
   }
@@ -91,8 +91,8 @@ export default function LearningPage() {
     return (
       <>
         <h1 className="text-4xl font-bold">Learning</h1>
-        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-6" role="alert">
-          <p className="text-red-800">{error}</p>
+        <div className="mt-8 rounded-card border border-error/40 bg-error/10 p-6" role="alert">
+          <p className="text-error">{error}</p>
         </div>
       </>
     );
@@ -108,34 +108,34 @@ export default function LearningPage() {
     return (
       <>
         <h1 className="text-4xl font-bold">Learning</h1>
-        <section aria-labelledby="practice-plan-heading" className="mt-8 max-w-3xl rounded-2xl border border-slate-200 bg-white p-7 shadow-sm" data-testid="practice-plan">
+        <section aria-labelledby="practice-plan-heading" className="mt-8 max-w-3xl rounded-card border border-line bg-card p-7 shadow-none" data-testid="practice-plan">
           <h2 id="practice-plan-heading" className="text-2xl font-semibold">Practice plan</h2>
-          <h3 className="mt-5 text-xl font-semibold text-blue-700">{formatThemeName(practiceRecommendation.theme)}</h3>
-          <p className="mt-2 text-slate-700">{practicePlan?.explanation ?? practiceRecommendation.reason}</p>
+          <h3 className="mt-5 text-xl font-semibold text-move-best">{formatThemeName(practiceRecommendation.theme)}</h3>
+          <p className="mt-2 text-muted">{practicePlan?.explanation ?? practiceRecommendation.reason}</p>
 
           <h3 className="mt-6 text-lg font-semibold">What to look for</h3>
           {practicePlan ? (
-            <ul className="mt-2 list-disc space-y-2 pl-6 text-slate-700">
+            <ul className="mt-2 list-disc space-y-2 pl-6 text-muted">
               {practicePlan.checks.map((check) => <li key={check}>{check}</li>)}
             </ul>
           ) : (
-            <p className="mt-2 text-slate-700">Review candidate moves and check what each one attacks or leaves undefended.</p>
+            <p className="mt-2 text-muted">Review candidate moves and check what each one attacks or leaves undefended.</p>
           )}
 
           <h3 className="mt-6 text-lg font-semibold">From your games</h3>
-          <p className="mt-2 text-slate-700">{practiceStats?.count ?? 0} positions</p>
-          <p className="mt-1 text-slate-700">Last seen: {practiceStats?.last_seen ?? "No date recorded"}</p>
+          <p className="mt-2 text-muted">{practiceStats?.count ?? 0} positions</p>
+          <p className="mt-1 text-muted">Last seen: {practiceStats?.last_seen ?? "No date recorded"}</p>
 
           <div className="mt-7 flex flex-wrap items-center gap-4">
             <button
               type="button"
-              className="rounded bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-700"
+              className="rounded bg-accent px-5 py-3 font-semibold text-accent-text hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent"
               onClick={() => router.push(`/puzzles?theme=${encodeURIComponent(practiceRecommendation.theme)}`)}
             >
               Start puzzles
             </button>
             <Link
-              className="rounded px-2 py-2 text-blue-700 underline focus-visible:outline-2 focus-visible:outline-blue-700"
+              className="rounded px-2 py-2 text-move-best underline focus-visible:outline-2 focus-visible:outline-accent"
               href="#recommendations-heading"
               onClick={(event) => { event.preventDefault(); setPracticeRecommendation(null); }}
             >
@@ -152,23 +152,23 @@ export default function LearningPage() {
       <h1 className="text-4xl font-bold">Learning</h1>
 
       {error && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4" role="alert">
-          <p className="text-red-800">{error}</p>
+        <div className="mt-4 rounded-card border border-error/40 bg-error/10 p-4" role="alert">
+          <p className="text-error">{error}</p>
         </div>
       )}
 
-      <section aria-labelledby="profile-heading" className="mt-8 rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+      <section aria-labelledby="profile-heading" className="mt-8 rounded-card border border-line bg-card p-7 shadow-none">
         <h2 id="profile-heading" className="text-xl font-semibold">Your learning profile</h2>
 
         {!hasEnoughData() ? (
           <div className="mt-4 text-center py-8">
-            <p className="text-slate-600 text-lg">Not enough data yet</p>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="text-muted text-lg">Not enough data yet</p>
+            <p className="mt-2 text-sm text-muted">
               Play and analyze more games to build your profile. Upload games with your color specified
               to track recurring themes.
             </p>
             {skippedGames > 0 && (
-              <p className="mt-3 text-sm text-amber-700">
+              <p className="mt-3 text-sm text-warning">
                 Note: {skippedGames} game{skippedGames !== 1 ? "s" : ""} skipped for lacking your color (white/black).
               </p>
             )}
@@ -179,20 +179,21 @@ export default function LearningPage() {
               {themesWithData.map((stat) => (
                 <article
                   key={stat.theme}
-                  className="rounded-xl border border-slate-200 bg-white p-5 hover:border-blue-300 transition-colors"
+                  className="rounded-card border border-line bg-card p-5 hover:border-move-best/40 transition-colors"
                 >
-                  <h3 className="font-semibold text-blue-700">{formatThemeName(stat.theme)}</h3>
+                  <h3 className="font-semibold text-move-best">{formatThemeName(stat.theme)}</h3>
+                  <progress className="mt-3 w-full" aria-label="Confidence" max={1} value={stat.confidence} />
                   <div className="mt-2 grid gap-1 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Occurrences</span>
+                      <span className="text-muted">Occurrences</span>
                       <span className="font-medium">{stat.count}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Confidence</span>
+                      <span className="text-muted">Confidence</span>
                       <span className="font-medium">{(stat.confidence * 100).toFixed(1)}%</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Puzzle accuracy</span>
+                      <span className="text-muted">Puzzle accuracy</span>
                       <span className="font-medium">
                         {stat.puzzle_attempts > 0
                           ? `${((stat.puzzle_correct / stat.puzzle_attempts) * 100).toFixed(0)}% (${stat.puzzle_correct}/${stat.puzzle_attempts})`
@@ -200,10 +201,10 @@ export default function LearningPage() {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Last seen</span>
+                      <span className="text-muted">Last seen</span>
                       <span className="font-medium">{stat.last_seen ?? "—"}</span>
                     </div>
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-muted">
                       Based on {stat.count} position{stat.count !== 1 ? "s" : ""} from your games
                     </p>
                   </div>
@@ -212,7 +213,7 @@ export default function LearningPage() {
             </div>
 
             {skippedGames > 0 && (
-              <p className="mt-4 text-sm text-amber-700" role="note">
+              <p className="mt-4 text-sm text-warning" role="note">
                 Note: {skippedGames} game{skippedGames !== 1 ? "s" : ""} skipped for lacking your color (white/black). Specify your color on upload to include them.
               </p>
             )}
@@ -220,38 +221,38 @@ export default function LearningPage() {
         )}
       </section>
 
-      <section aria-labelledby="recommendations-heading" className="mt-8 rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+      <section aria-labelledby="recommendations-heading" className="mt-8 rounded-card border border-line bg-card p-7 shadow-none">
         <h2 id="recommendations-heading" className="text-xl font-semibold">Recommended practice</h2>
 
         {recommendations.length === 0 ? (
           <div className="mt-4 text-center py-8">
-            <p className="text-slate-600">No recommendations yet</p>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="text-muted">No recommendations yet</p>
+            <p className="mt-2 text-sm text-muted">
               Recommendations appear when a theme has enough evidence (3+ occurrences).
             </p>
           </div>
         ) : (
           <ul className="mt-4 grid gap-3" data-testid="recommendations-list">
             {recommendations.map((rec) => (
-              <li key={rec.id} className="rounded-xl border border-slate-200 bg-white p-5">
+              <li key={rec.id} className="rounded-card border border-line bg-card p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="rounded bg-blue-100 text-blue-800 text-xs font-medium px-2 py-0.5">
+                      <span className="rounded bg-accent/15 text-move-best text-xs font-medium px-2 py-0.5">
                         Priority {rec.priority}
                       </span>
-                      <span className="text-sm font-medium text-blue-700">{formatThemeName(rec.theme)}</span>
+                      <span className="text-sm font-medium text-move-best">{formatThemeName(rec.theme)}</span>
                       {rec.status === "completed" && (
-                        <span className="rounded bg-green-100 text-green-800 text-xs font-medium px-2 py-0.5">Done</span>
+                        <span className="rounded bg-success/10 text-success text-xs font-medium px-2 py-0.5">Done</span>
                       )}
                     </div>
-                    <p className="mt-2 text-sm text-slate-600">{rec.reason}</p>
+                    <p className="mt-2 text-sm text-muted">{rec.reason}</p>
                     {rec.puzzle_id && (
-                      <p className="mt-2 text-xs text-slate-500">Linked puzzle available</p>
+                      <p className="mt-2 text-xs text-muted">Linked puzzle available</p>
                     )}
                   </div>
                   <button
-                    className="flex-shrink-0 rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:border-blue-400"
+                    className="flex-shrink-0 rounded border border-line px-3 py-1 text-sm text-muted hover:border-move-best/40"
                     data-testid={`rec-${rec.id}`}
                     onClick={() => setPracticeRecommendation(rec)}
                   >
@@ -264,18 +265,18 @@ export default function LearningPage() {
         )}
       </section>
 
-      <section aria-labelledby="progress-heading" className="mt-8 rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+      <section aria-labelledby="progress-heading" className="mt-8 rounded-card border border-line bg-card p-7 shadow-none">
         <h2 id="progress-heading" className="text-xl font-semibold">Progress over time</h2>
 
         {!hasEnoughData() ? (
-          <p className="mt-4 text-slate-600">Progress charts appear after you have analyzed games with your color specified.</p>
+          <p className="mt-4 text-muted">Progress charts appear after you have analyzed games with your color specified.</p>
         ) : (
           <div className="mt-4 grid gap-6 sm:grid-cols-2">
             <div>
-              <h3 className="font-medium text-slate-700">Accuracy by theme</h3>
+              <h3 className="font-medium text-muted">Accuracy by theme</h3>
               <div className="mt-3 grid gap-2">
                 {themesWithData.map((stat) => (
-                  <div key={stat.theme} className="rounded border border-slate-200 p-3">
+                  <div key={stat.theme} className="rounded border border-line p-3">
                     <div className="flex justify-between text-sm">
                       <span>{formatThemeName(stat.theme)}</span>
                       <span className="font-medium">
@@ -284,9 +285,9 @@ export default function LearningPage() {
                           : "No attempts"}
                       </span>
                     </div>
-                    <div className="mt-1 h-2 bg-slate-100 rounded overflow-hidden">
+                    <div className="mt-1 h-2 bg-raised rounded overflow-hidden">
                       <div
-                        className="h-full bg-blue-500"
+                        className="h-full bg-accent"
                         style={{
                           width: stat.puzzle_attempts > 0
                             ? `${(stat.puzzle_correct / stat.puzzle_attempts) * 100}%`
@@ -294,7 +295,7 @@ export default function LearningPage() {
                         }}
                       />
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted">
                       {stat.puzzle_correct}/{stat.puzzle_attempts} correct
                     </p>
                   </div>
@@ -303,21 +304,21 @@ export default function LearningPage() {
             </div>
 
             <div>
-              <h3 className="font-medium text-slate-700">Monthly trend (sample)</h3>
+              <h3 className="font-medium text-muted">Monthly trend (sample)</h3>
               <div className="mt-3 grid gap-2">
                 {themesWithData.map((stat) => (
-                  <div key={`trend-${stat.theme}`} className="rounded border border-slate-200 p-3">
+                  <div key={`trend-${stat.theme}`} className="rounded border border-line p-3">
                     <h4 className="font-medium text-sm">{formatThemeName(stat.theme)}</h4>
                     <div className="mt-2 flex gap-2 overflow-x-auto">
                       {Object.entries(stat.accuracy_by_month).map(([month, accuracy]) => (
                         <div key={month} className="flex-shrink-0 w-24 text-center">
-                          <div className="text-xs text-slate-500">{month}</div>
+                          <div className="text-xs text-muted">{month}</div>
                           <div className="text-sm font-medium">
                             {(accuracy * 100).toFixed(0)}%
                           </div>
-                          <div className="h-16 bg-slate-100 rounded-t relative">
+                          <div className="h-16 bg-raised rounded-t relative">
                             <div
-                              className="absolute bottom-0 bg-blue-500 w-full rounded-t"
+                              className="absolute bottom-0 bg-accent w-full rounded-t"
                               style={{ height: `${accuracy * 100}%` }}
                             />
                           </div>
@@ -332,8 +333,8 @@ export default function LearningPage() {
         )}
 
         <div className="mt-6">
-          <h3 className="font-medium text-slate-700">Puzzle history</h3>
-          <p className="mt-2 text-sm text-slate-600">
+          <h3 className="font-medium text-muted">Puzzle history</h3>
+          <p className="mt-2 text-sm text-muted">
             {hasEnoughData()
               ? `${themesWithData.reduce((sum, s) => sum + s.puzzle_attempts, 0)} attempts across ${themesWithData.length} themes`
               : "No puzzle attempts yet."}
