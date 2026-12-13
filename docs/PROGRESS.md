@@ -244,3 +244,9 @@ One coach response per question with explicit retry, consistent puzzle times, fi
 Coach streams tested with fixtures. Lichess profile and archive totals can differ.
 D27 keeps two public reports in the current tab and shows the difference between sources.
 2026-12-13
+
+Phase 3A (FR-04, FR-05, FR-06, FR-14)
+Live Stockfish batches verified on Chess.com (25 games) and Lichess (1 game), including a pause, reload and background navigation.
+Local server restart clears jobs. No permanent PGN import or career-wide engine run was performed.
+D28 defines game selection, budgets and job retention.
+2026-12-13

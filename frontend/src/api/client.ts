@@ -83,10 +83,10 @@ export function publicPlayerRequest(platform: "chess_com" | "lichess", username:
   return publicRequest(url, "application/json", 10000);
 }
 
-export function publicArchiveRequest(platform: "lichess" | "chess_com", username: string, cursor: string) {
+export function publicArchiveRequest(platform: "lichess" | "chess_com", username: string, cursor: string, moveLimit = 0) {
   const name = encodeURIComponent(username);
   if (platform === "lichess") {
-    const query = new URLSearchParams({max:"300", opening:"true", moves:"false", sort:"dateDesc"});
+    const query = new URLSearchParams({max:String(moveLimit || 300), opening:"true", moves:String(moveLimit>0), sort:"dateDesc"});
     if (cursor) query.set("until", cursor);
     return publicRequest("https://lichess.org/api/games/user/"+name+"?"+query, "application/x-ndjson", 90000);
   }

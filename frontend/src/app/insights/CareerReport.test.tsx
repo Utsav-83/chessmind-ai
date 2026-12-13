@@ -25,7 +25,7 @@ it("FR-14/FR-15 resumes a failed month, counts games once and filters the finish
   });
   try {
     await act(async()=>root.render(<Career player={{platform:"chess_com",username:"tester",ratings:[],partial:false,checked:0}}/>));
-    await click("Analyze full history");
+    await click("Load career statistics");
     expect(host.textContent).toContain("Interrupted");
     expect(host.textContent).not.toContain("Your next steps");
     await click("Resume");

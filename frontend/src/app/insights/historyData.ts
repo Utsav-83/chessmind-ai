@@ -3,7 +3,7 @@ export type SourceGame = {
   id?:string; url?:string; rated?:boolean; variant?:string; rules?:string;
   createdAt?:number; end_time?:number; time_class?:string; speed?:string;
   players?:{white?:Side; black?:Side}; white?:Side; black?:Side;
-  winner?:string; status?:string; opening?:{name?:string}; eco?:string; pgn?:string;
+  winner?:string; status?:string; opening?:{name?:string}; eco?:string; pgn?:string; moves?:string;
 };
 const handle = (s?:Side) => s?.username || s?.user?.name || s?.user?.id || "";
 function chessOpening(game:SourceGame) {

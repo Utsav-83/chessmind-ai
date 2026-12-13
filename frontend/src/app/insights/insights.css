@@ -103,3 +103,23 @@
 .insights .pi-two .pi-chart { margin-top:0 }
 .insights .pi-two .pi-chart .pi-row { margin-top:12px }
 .insights .pi-stack .pi-stats strong { font-size:clamp(18px,2vw,26px); overflow-wrap:anywhere }
+
+.insights .pi-bulk { background:linear-gradient(135deg,var(--soft),var(--bg-card) 65%); min-width:0 }
+.insights .pi-bulk form>.pi-actions, .insights .pi-bulk details>.pi-actions {margin:14px 0;align-items:end}
+.insights .pi-bulk label {display:grid;gap:6px;color:var(--text-muted);font-size:13px}
+.insights .pi-bulk input {padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg-raised);color:var(--text-primary);font-size:14px}
+.insights .pi-bulk input[type=number] {width:128px;cursor:text}
+.insights .pi-bulk .pi-actions button[aria-pressed=true] {color:var(--move-best);border-color:currentColor;background:var(--soft)}
+.insights .pi-bulk form>.pi-actions:last-child {align-items:center;margin-bottom:0}
+.insights .pi-run {margin-top:18px;border-top:1px solid var(--border);padding-top:16px}
+.insights .pi-run progress {width:100%;accent-color:var(--accent);margin:14px 0;height:9px}
+.insights .pi-run .pi-stats {margin-block:16px}
+.insights .pi-run details {border-bottom:1px solid var(--border);padding-block:4px;overflow-wrap:anywhere}
+.insights .pi-turn {padding:12px 14px;margin-bottom:10px;background:var(--soft);border-radius:10px}
+.insights .pi-run .pi-link {margin:12px 0}
+.insights .pi-run>.pi-actions {margin-top:14px}
+@media(max-width:480px) {
+  .insights .pi-bulk .pi-actions button {padding:9px 11px}
+  .insights .pi-run .pi-stats section {padding:10px}
+  .insights .pi-run .pi-stats strong {font-size:22px}
+}

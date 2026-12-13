@@ -125,7 +125,7 @@ export function Career({player,onSaved}:{player:PublicPlayer;onSaved?:()=>void})
         {status!=="ready" && <div className="pi-actions">
           {status==="loading" ? <button onClick={()=>{stopped.current=true;setStatus("pausing");}}>Pause</button>
             : <button className="pi-primary" disabled={status==="pausing"} onClick={load}>
-              {status==="idle"?"Analyze full history":status==="pausing"?"Pausing…":"Resume"}</button>}
+              {status==="idle"?"Load career statistics":status==="pausing"?"Pausing…":"Resume"}</button>}
         </div>}
       </div>
       <p role="status">{status==="idle"?"Read every public game for this account. Large archives can take several minutes. Games stay out of your library."

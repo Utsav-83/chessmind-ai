@@ -6,6 +6,7 @@ import { listAccounts, loadGames, platforms, syncPlayer, type Account, type Reco
 import { Panels, tabs, type Tab } from "./Panels";
 import { searchPlayer, type PublicPlayer } from "./search";
 import { Career, recentReports } from "./Career";
+import { BulkPanel, lastEnginePlayer } from "./BulkPanel";
 import { PlayerResult } from "./PlayerResult";
 import "./insights.css";
 
@@ -27,7 +28,9 @@ export default function InsightsPage() {
   const [savedPlayers,setSavedPlayers]=useState<PublicPlayer[]>([]);
   function listReports() { setSavedPlayers(recentReports().map(report=>report.player)); }
   useEffect(listReports,[]);
+  const [lastReview,setLastReview]=useState<ReturnType<typeof lastEnginePlayer>>();
   const [live,setLive]=useState<PublicPlayer>();
+  useEffect(()=>{if(!live) setLastReview(lastEnginePlayer());},[live]);
   const [searching,setSearching]=useState(false);
   const [lookupError,setLookupError]=useState("");
   const current=useRef<AbortController|null>(null);
@@ -129,6 +132,14 @@ export default function InsightsPage() {
           setLive(player);
         }}>Reopen {player.username} · {platforms[player.platform]}</button>)}
     </div>}
+    {!live && lastReview && <div className="pi-actions"><button disabled={!!busy || searching} onClick={()=>{
+      setSite(lastReview.platform);
+      setUsername(lastReview.username);
+      setSearch(true);
+      setLookupError("");
+      setLive(savedPlayers.find(p=>p.platform===lastReview.platform && p.username===lastReview.username)
+        ?? {...lastReview,ratings:[],partial:false,checked:0});
+    }}>Reopen Stockfish analysis · {lastReview.username} · {platforms[lastReview.platform]}</button></div>}
     {search && <section className="pi-search">
       <h2>Find a player</h2>
       <p>Look up a public profile and current ratings. The last two completed reports stay in this tab. Searches do not link accounts or add games to your library.</p>
@@ -146,7 +157,9 @@ export default function InsightsPage() {
       {searching && <p role="status">Checking {platforms[site]}…</p>}
       {lookupError && <p role="alert">{lookupError}</p>}
     </section>}
-    {live && <><PlayerResult player={live}/><Career key={live.platform+live.username} player={live} onSaved={listReports}/></>}
+    {live && <>{live.checked>0 && <PlayerResult player={live}/>}
+      <BulkPanel key={"engine"+live.platform+live.username} platform={live.platform} username={live.username}/>
+      <Career key={live.platform+live.username} player={live} onSaved={listReports}/></>}
     {live && !demo && <section className="pi-actions">
       <button disabled={!!busy} onClick={()=>{
         void load(undefined,{site:live.platform,name:live.username});
