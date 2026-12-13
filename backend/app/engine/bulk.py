@@ -92,6 +92,7 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
         return None
     board = game.board()
     turns = []
+    candidates = []
     signals = {"choices": {"check": 0, "capture": 0, "quiet": 0}, "areas": {}, "examples": {}}
     for move in game.mainline_moves():
         if board.turn == (color == "White"):
@@ -104,11 +105,15 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
                 if item["loss"] < 15 and not item["missed"] and (not item["only"] or item["played"] == item["best"]):
                     break
             observe(signals, board, move, item, chance_for_mover(item["before"], color.lower()))
+            if item["missed"] or item["label"] in ("mistake", "blunder"):
+                candidates.append({"fen": board.fen(), "played": move.uci(),
+                                   "chance": chance_for_mover(item["before"], color.lower()),
+                                   **{k: item[k] for k in ("number", "loss", "missed", "only")}})
             turns.append(item)
         board.push(move)
     if not turns:
         return None
-    return {"engine": engine.id["name"], "moves": len(turns), "signals": signals,
+    return {"engine": engine.id["name"], "moves": len(turns), "signals": signals, "candidates": candidates,
             "settings": {"depth": DEPTH, "seconds": SECONDS, "deepSeconds": DEEP_SECONDS,
                          "threads": 1, "hash": 64},
             "loss": sum(t["loss"] for t in turns),

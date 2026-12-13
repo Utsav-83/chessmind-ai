@@ -1,6 +1,7 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {PersonalTraining} from "./PersonalTraining";
 import {StyleReport} from "./StyleReport";
 import {PracticePlan} from "./PracticePlan";
 import {Cpu} from "lucide-react";
@@ -166,6 +167,7 @@ export function BulkPanel({platform,username}:Player) {
           <section key={name}><small>{name}</small><strong>{value}</strong></section>)}</div>
         <small>{job.results[0]?.engine} · {units(job.totals.moves,"move")} reviewed · {units(job.totals.missed,"missed mate")}.
           Accuracy is estimated from average win-chance loss. Timed searches target depth 16, up to 20 for critical moves.</small>
+        {finished && <PersonalTraining key={"puzzles-"+job.id} id={job.id} username={username}/>}
         {job.profile && <StyleReport profile={job.profile} base={base}/>}
         {job.state==="complete" && job.profile && <PracticePlan key={job.id} id={job.id} profile={job.profile} base={base}/>}
         <h3>Game reviews</h3>

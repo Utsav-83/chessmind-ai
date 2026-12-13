@@ -1,0 +1,51 @@
+"use client";
+import {useEffect,useState} from "react";
+import Link from "next/link";
+import {PersonalBoard} from "./PersonalBoard";
+import {PersonalTraining,trainingKey} from "./PersonalTraining";
+import {nextPuzzle,record,type Progress,type Deck,type PersonalPuzzle} from "./personal";
+
+export function PersonalPage(){
+  const [source,setSource]=useState<{id:string;username:string}|null>();
+  const [active,setActive]=useState<PersonalPuzzle>();
+  const [deck,setDeck]=useState<Deck>();
+  const [progress,setProgress]=useState<Progress>({});
+  const [warning,setWarning]=useState("");
+  useEffect(()=>{
+    try {
+      const saved=JSON.parse(sessionStorage.getItem(trainingKey)??"null");
+      if(typeof saved?.id!=="string" || typeof saved?.username!=="string") {setSource(null);return;}
+      setSource(saved);
+      setProgress(JSON.parse(sessionStorage.getItem("personal-progress:"+saved.id)??"{}")??{});
+    } catch {setSource(null);}
+  },[]);
+  function start(data:Deck) {
+    setDeck(data);
+    setActive(nextPuzzle(data.puzzles,progress,Date.now()));
+  }
+  function finish(won:boolean){
+    if(!active || !source) return;
+    const updated=record(progress,active.key,won,Date.now());
+    setProgress(updated);
+    try {sessionStorage.setItem("personal-progress:"+source.id,JSON.stringify(updated));}
+    catch {setWarning("Progress is available until you leave this page.");}
+  }
+  const due=deck && !active?Math.min(...deck.puzzles.map(p=>progress[p.key]?.due??0)):0;
+  return <>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-3xl font-bold">My game puzzles</h1>
+      <Link className="text-accent" href="/puzzles">Standard puzzles</Link>
+    </div>
+    {warning && <p role="alert">{warning}</p>}
+    {active && deck ? <>
+      <p className="mt-3 text-muted">{source?.username} · {deck.puzzles.filter(p=>progress[p.key]).length} of {deck.puzzles.length} attempted</p>
+      <PersonalBoard id={source!.id} key={active.key} puzzle={active} finish={finish} next={()=>start(deck)}/>
+    </>:<>
+      {due>0 && <p role="status" className="mt-4">Caught up! Next review {new Date(due).toLocaleString()}.</p>}
+      {source ? <PersonalTraining {...source} onPlay={start}/>:
+        source===null && <p className="my-5">Complete a new Stockfish analysis in Player Insights to generate puzzles from your own games.</p>}
+      <p className="my-3 text-sm text-muted">Missed and assisted puzzles return after 10 minutes. Independent solves return after 1, 3, 7 and 14 days while this review stays available in this tab.</p>
+      <Link href="/insights" className="text-accent">Open Player Insights →</Link>
+    </>}
+  </>;
+}

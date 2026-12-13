@@ -1,5 +1,6 @@
 "use server";
 
+import {queue,publicDeck,answer,type PrivateDeck,type Deck,type Verified} from "./personal";
 import {execFile} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {resolve} from "node:path";
@@ -11,7 +12,11 @@ import {newBatch,runBatch,snapshot,validateOptions,type Options,type Review,type
 import type {PublicPlayer} from "./search";
 
 type Platform=PublicPlayer["platform"];
-type Entry={plan?:Promise<Day[]|null>;owner:string; username:string; platform:Platform; job:Batch; touched:number; working:boolean};
+type Entry={
+  training?:{positions:ReturnType<typeof queue>;deck:PrivateDeck;checking?:Promise<PrivateDeck>};
+  plan?:Promise<Day[]|null>;
+  owner:string; username:string; platform:Platform; job:Batch; touched:number; working:boolean;
+};
 type Response=Snapshot|{error:string};
 const runtime=globalThis as typeof globalThis & {careerJobs?: Map<string,Entry>};
 const jobs=runtime.careerJobs ??= new Map<string,Entry>();
@@ -143,4 +148,54 @@ export async function coachPlan(id:string):Promise<Day[]|null> {
   const plan=await entry.plan;
   if (!plan) delete entry.plan;
   return plan;
+}
+
+export async function personalDeck(id:string,advance=false):Promise<Deck> {
+  return publicDeck(await getDeck(id,advance));
+}
+
+export async function puzzleMove(id:string,key:string,history:string[],action:string,level=0) {
+  const entry=jobs.get(id);
+  if(!entry || entry.owner!==await owner() || !Array.isArray(history)) return null;
+  const puzzle=entry.training?.deck.puzzles.find(p=>p.key===key);
+  if(!puzzle) return null;
+  entry.touched=Date.now();
+  return answer(puzzle,history,action,level);
+}
+
+async function getDeck(id:string,advance:boolean):Promise<PrivateDeck> {
+  const entry=jobs.get(id);
+  if (!entry || entry.owner!==await owner() || entry.job.state!=="complete") {
+    return {puzzles:[],checked:0,total:0,legacy:false,error:"Reopen a completed review in Player Insights."};
+  }
+  entry.touched=Date.now();
+  if (!entry.training) {
+    const positions=queue(entry.job.results);
+    entry.training={positions,deck:{puzzles:[],checked:0,total:positions.length,
+      legacy:entry.job.results.some(r=>!r.candidates)}};
+  }
+  const training=entry.training;
+  const {deck,positions}=training;
+  if (!advance || deck.checked>=positions.length) return deck;
+  if (training.checking) return training.checking;
+  if (!available(entry.owner)) return {...deck,error:"Another analysis is running. Retry when it finishes."};
+  const {game,...candidate}=positions[deck.checked];
+  entry.working=true;
+  training.checking=new Promise<PrivateDeck>((accept,reject)=>{
+    const child=execFile("python",["-m","app.engine.personal_puzzles"],{
+      cwd:resolve(process.cwd(),"../backend"),timeout:180000,windowsHide:true,maxBuffer:32768,
+    },(error,stdout)=>{
+      if(error) return reject(error);
+      try {
+        const puzzle:Verified|null=JSON.parse(stdout);
+        if(puzzle) deck.puzzles.push({...puzzle,game,key:game.id+"-"+candidate.number});
+        deck.checked++;
+        accept(deck);
+      } catch {reject(new Error("Invalid puzzle response"));}
+    });
+    child.stdin?.on("error",reject);
+    child.stdin?.end(JSON.stringify(candidate));
+  }).catch(()=>({...deck,error:"Stockfish verification was interrupted. Retry this position."}))
+    .finally(()=>{entry.working=false;training.checking=undefined;});
+  return training.checking;
 }

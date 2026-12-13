@@ -262,3 +262,9 @@ Verified seven-day practice, Stockfish comparison and progress after reopening a
 Only fake-provider tests for optional AI. No permanent practice history.
 D30 records optional AI scheduling and tab-local storage.
 2026-12-13
+
+Phase 4A (FR-12, FR-13, FR-16)
+Personalized puzzles from fresh Player Insights reviews, hints, history, Stockfish review and spaced retries.
+Existing reports lack positions. Sets depend on the local review job and tab, without permanent history.
+D31 records verification, batching and retry intervals.
+2026-12-13

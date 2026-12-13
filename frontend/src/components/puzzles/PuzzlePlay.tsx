@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { PuzzleReview } from "./PuzzleReview";
 import { ChessBoard } from "../newui/board/ChessBoard";
 import { Chess, type Move } from "chess.js";
@@ -348,7 +349,10 @@ export function PuzzlesPage() {
 
   return (
     <>
-      <h1 className="text-4xl font-bold">Puzzles</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-4xl font-bold">Puzzles</h1>
+        <Link href="/puzzles?personal=1" className="rounded-control border border-line px-4 py-2 hover:bg-raised">My game puzzles →</Link>
+      </div>
 
       <section className="mt-6 grid items-start gap-6 lg:grid-cols-[1.25fr_1fr]" data-testid="puzzle-workspace">
         <div className="rounded-card border border-line bg-card p-4">

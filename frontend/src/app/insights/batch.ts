@@ -1,3 +1,4 @@
+import type {Candidate} from "./personal";
 import {buildProfile,type Profile,type Signals} from "./profile";
 import type {Game} from "./historyData";
 
@@ -7,7 +8,7 @@ export type Source=Game & {pgn:string};
 type Score={cp:number}|{mate_in:number}|{result:string};
 type Moment={number:number; played:string; best:string; line:string; loss:number; label:string;
   before:Score; after:Score; missed:boolean; depth:number};
-export type Review={signals?:Signals;engine:string; moves:number; loss:number; mistakes:number; inaccuracies:number;
+export type Review={candidates?:Candidate[];signals?:Signals;engine:string; moves:number; loss:number; mistakes:number; inaccuracies:number;
   blunders:number; missed:number; moments:Moment[]};
 export type Result=Review & {game:Game};
 type State="running"|"pausing"|"paused"|"complete"|"failed"|"cancelled";
@@ -115,7 +116,7 @@ export function snapshot(id:string,job:Batch,page:number):Snapshot {
     totals.missed+=row.missed;
   }
   return {id,state,options,current,error,skipped,profile:buildProfile(results),completed:results.length,totals,page,
-    results:results.slice(page*pageSize,(page+1)*pageSize)};
+    results:results.slice(page*pageSize,(page+1)*pageSize).map(row=>({...row,candidates:undefined}))};
 }
 
 export function estimatedAccuracy(row:{moves:number;loss:number}) {
