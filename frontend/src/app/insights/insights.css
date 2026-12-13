@@ -143,3 +143,14 @@
 .insights .pi-week .pi-day input {flex:none;width:18px;height:18px;accent-color:var(--move-best);cursor:pointer}
 .insights .pi-week .pi-day details {flex:1;min-width:0;overflow-wrap:anywhere}
 .insights .pi-week .pi-day input:checked+details>summary {color:var(--move-best)}
+
+.insights .pi-chat {margin-block:20px;min-width:0;overflow-wrap:anywhere}
+.insights .pi-chat .pi-actions {margin-block:12px;flex-wrap:wrap}
+.insights .pi-chat .pi-actions button {white-space:normal;font-size:14px}
+.insights .pi-chat input[type=text] {flex:1 1 220px;cursor:text}
+.insights .pi-chat label {display:flex;align-items:center;gap:8px;font-size:14px}
+.insights .pi-chat input[type=checkbox] {width:16px;height:16px;accent-color:var(--move-best)}
+.insights .pi-dialog {max-height:440px;overflow:auto;overscroll-behavior:contain}
+.insights .pi-dialog article {border-top:1px solid var(--border);padding:12px 6px}
+.insights .pi-dialog .pi-question {background:var(--bg-raised);padding:10px 14px;margin:0 0 10px auto;width:fit-content;max-width:88%;border-radius:12px;font-weight:600}
+@media print {.insights .pi-chat {display:none}}

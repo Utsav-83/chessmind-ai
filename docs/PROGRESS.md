@@ -268,3 +268,9 @@ Personalized puzzles from fresh Player Insights reviews, hints, history, Stockfi
 Existing reports lack positions. Sets depend on the local review job and tab, without permanent history.
 D31 records verification, batching and retry intervals.
 2026-12-13
+
+Phase 4B (FR-14, FR-15, FR-17)
+Verified local coaching on a 25-game report, follow-up filters, game links and missed mate explanation.
+Older reviews lack exchange measurements. Optional AI checked with a fake provider only.
+D32 records question interpretation, review scope and exchanges.
+2026-12-13

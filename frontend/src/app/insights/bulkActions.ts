@@ -1,5 +1,6 @@
 "use server";
 
+import {respond,intents,type Response as CoachResponse,type Context} from "./coach";
 import {queue,publicDeck,answer,type PrivateDeck,type Deck,type Verified} from "./personal";
 import {execFile} from "node:child_process";
 import {randomUUID} from "node:crypto";
@@ -15,6 +16,7 @@ type Platform=PublicPlayer["platform"];
 type Entry={
   training?:{positions:ReturnType<typeof queue>;deck:PrivateDeck;checking?:Promise<PrivateDeck>};
   plan?:Promise<Day[]|null>;
+  asking?:boolean;
   owner:string; username:string; platform:Platform; job:Batch; touched:number; working:boolean;
 };
 type Response=Snapshot|{error:string};
@@ -198,4 +200,48 @@ async function getDeck(id:string,advance:boolean):Promise<PrivateDeck> {
   }).catch(()=>({...deck,error:"Stockfish verification was interrupted. Retry this position."}))
     .finally(()=>{entry.working=false;training.checking=undefined;});
   return training.checking;
+}
+
+const exercises={
+  compare:"Write down two candidate moves before checking Stockfish.",
+  recall:"Hide the answer and try the position again tomorrow.",
+  reflect:"Write one question to ask yourself before making a similar decision.",
+  apply:"Play a practice game and mark one moment when you applied this lesson.",
+};
+type Interpretation={topic:Context["topic"];exercise:keyof typeof exercises};
+function interpretQuestion(question:string,previous?:Context) {
+  return new Promise<Interpretation|null>(accept=>{
+    const child=execFile("python",["-m","app.services.review_coach"],{
+      cwd:resolve(process.cwd(),"../backend"),timeout:20000,windowsHide:true,maxBuffer:8192,
+    },(error,stdout)=>{
+      if(error) return accept(null);
+      try {
+        const data=JSON.parse(stdout);
+        accept(data && intents.includes(data.topic) && Object.hasOwn(exercises,data.exercise)?data:null);
+      } catch {accept(null);}
+    });
+    child.stdin?.on("error",()=>accept(null));
+    child.stdin?.end(JSON.stringify({question,previous:previous?.topic,topics:intents}));
+  });
+}
+
+export async function askReview(id:string,input:string,previous?:Context,ai=false):
+Promise<(CoachResponse & {mode:"local"|"ai"|"fallback"})|{error:string}> {
+  const entry=jobs.get(id);
+  if(!entry || entry.owner!==await owner() || entry.job.state!=="complete") return missing;
+  if(typeof input!=="string" || !input.trim() || input.length>400) return {error:"Ask a question in 400 characters or fewer."};
+  if(previous && (!intents.includes(previous.topic) || !Number.isSafeInteger(previous.offset) || previous.offset<0 ||
+    [previous.side,previous.format,previous.opponent].some(v=>v!==undefined && (typeof v!=="string" || v.length>40)) ||
+    (previous.number!==undefined && !Number.isSafeInteger(previous.number)))) return {error:"Clear the chat to start again."};
+  entry.touched=Date.now();
+  let interpretation:Interpretation|null=null;
+  if(ai===true && process.env.LLM_PROVIDER?.toLowerCase()==="openai" && process.env.LLM_API_KEY) {
+    if(entry.asking) return {error:"Wait for your previous question to finish."};
+    entry.asking=true;
+    try {interpretation=await interpretQuestion(input.trim(),previous);}
+    finally {entry.asking=false;}
+  }
+  const response=respond(entry.job.results,input,previous,interpretation?.topic);
+  if(interpretation && response.advice) response.advice+=" "+exercises[interpretation.exercise];
+  return {...response,mode:interpretation?"ai":ai?"fallback":"local"};
 }

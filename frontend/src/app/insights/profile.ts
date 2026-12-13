@@ -5,9 +5,10 @@ type Choice="check"|"capture"|"quiet";
 type Evidence={number:number;played:string;best:string;line:string;loss:number};
 export type Signals={
   first?:string;
+  tracks_trades?:boolean;
   choices:Record<Choice,number>;
   examples:Partial<Record<Choice,Evidence>>;
-  areas:Partial<Record<Area,{moves:number;errors:number;loss:number;example?:Evidence}>>;
+  areas:Partial<Record<Area|"trade",{moves:number;errors:number;loss:number;example?:Evidence}>>;
 };
 type Sample=Result & {signals:Signals};
 type Example={id:string;opponent:string;side:string;time:number;format:string;move?:Evidence};

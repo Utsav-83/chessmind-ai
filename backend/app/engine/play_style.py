@@ -29,8 +29,20 @@ def choice(board: chess.Board, move: chess.Move) -> str | None:
     return None
 
 
+def exchanged(board: chess.Board, move: chess.Move, reply: chess.Move | None) -> bool:
+    """An immediate trade of two pieces, excluding pawn captures and pawn sacrifices."""
+    if not reply or reply.to_square != move.to_square or not board.is_capture(move):
+        return False
+    pieces = (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
+    if board.piece_type_at(move.from_square) not in pieces or board.piece_type_at(move.to_square) not in pieces:
+        return False
+    after = board.copy(stack=False)
+    after.push(move)
+    return after.is_legal(reply) and after.is_capture(reply)
+
+
 def observe(signals: dict[str, Any], board: chess.Board, move: chess.Move,
-            item: dict[str, Any], chance: float) -> None:
+            item: dict[str, Any], chance: float, reply: chess.Move | None = None) -> None:
     if board.fullmove_number == 1:
         signals["first"] = item["played"]
     evidence = {k: item[k] for k in ("number", "played", "best", "loss", "line")}
@@ -40,6 +52,9 @@ def observe(signals: dict[str, Any], board: chess.Board, move: chess.Move,
         signals["examples"].setdefault(kind, evidence)
 
     areas = [phase(board)]
+    signals["tracks_trades"] = True
+    if exchanged(board, move, reply):
+        areas.append("trade")
     if chance >= 80:
         areas.append("lead")
     elif 10 <= chance <= 35:

@@ -94,7 +94,8 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
     turns = []
     candidates = []
     signals = {"choices": {"check": 0, "capture": 0, "quiet": 0}, "areas": {}, "examples": {}}
-    for move in game.mainline_moves():
+    moves = list(game.mainline_moves())
+    for index, move in enumerate(moves):
         if board.turn == (color == "White"):
             following = board.copy()
             following.push(move)
@@ -104,7 +105,8 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
                 item = evaluate_for_mover(board, move, color.lower(), before, after)
                 if item["loss"] < 15 and not item["missed"] and (not item["only"] or item["played"] == item["best"]):
                     break
-            observe(signals, board, move, item, chance_for_mover(item["before"], color.lower()))
+            observe(signals, board, move, item, chance_for_mover(item["before"], color.lower()),
+                    moves[index+1] if index+1 < len(moves) else None)
             if item["missed"] or item["label"] in ("mistake", "blunder"):
                 candidates.append({"fen": board.fen(), "played": move.uci(),
                                    "chance": chance_for_mover(item["before"], color.lower()),
