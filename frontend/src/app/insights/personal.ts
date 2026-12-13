@@ -7,7 +7,7 @@ export type Verified={
   explanation?:string;line:string[];solution:string;hints:string[][];game:Game;
 };
 export type PersonalPuzzle=Omit<Verified,"explanation"|"line"|"solution"|"hints"|"played"|"themes">;
-export type Deck={puzzles:PersonalPuzzle[];checked:number;total:number;legacy:boolean;error?:string};
+export type Deck={progress?:Progress;puzzles:PersonalPuzzle[];checked:number;total:number;legacy:boolean;error?:string};
 export function queue(rows:Result[]) {
   const seen=new Set<string>();
   const rank=(c:Candidate)=>Number(c.missed)*4+Number(c.chance>=70)*2+Number(c.only);

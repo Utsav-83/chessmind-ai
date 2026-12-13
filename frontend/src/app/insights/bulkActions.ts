@@ -5,7 +5,10 @@ import {queue,publicDeck,answer,type PrivateDeck,type Deck,type Verified} from "
 import {execFile} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {resolve} from "node:path";
-import {headers} from "next/headers";
+import {historyStore} from "./historyStore";
+import type {PracticeDay as Day} from "./progress";
+import {record} from "./personal";
+import {cookies,headers} from "next/headers";
 import {api} from "../../api/client";
 import {mockedDomains} from "../../mocks/config";
 import {readArchive} from "./archive";
@@ -17,6 +20,8 @@ type Entry={
   training?:{positions:ReturnType<typeof queue>;deck:PrivateDeck;checking?:Promise<PrivateDeck>};
   plan?:Promise<Day[]|null>;
   asking?:boolean;
+  saved?:boolean;
+  assisted?:Set<string>;
   owner:string; username:string; platform:Platform; job:Batch; touched:number; working:boolean;
 };
 type Response=Snapshot|{error:string};
@@ -27,8 +32,14 @@ const missing={error:"This analysis has expired. Start a new review."};
 async function owner() {
   const req=await headers();
   if (mockedDomains.includes("auth")) {
-    return process.env.NODE_ENV==="development" && /^(localhost|127[.]0[.]0[.]1)(:[0-9]+)?$/.test(req.get("host")??"")
-      ? "local" : null;
+    if(process.env.NODE_ENV!=="development" || !/^(localhost|127[.]0[.]0[.]1)(:[0-9]+)?$/.test(req.get("host")??"")) return null;
+    const jar=await cookies();
+    let token=jar.get("chessmind-progress")?.value;
+    if(!token || !/^[a-f0-9-]{36}$/.test(token)){
+      token=randomUUID();
+      jar.set("chessmind-progress",token,{httpOnly:true,sameSite:"strict",path:"/",maxAge:31536000});
+    }
+    return "local:"+token;
   }
   const value=await api<{user:{id:string}}>("/api/v1/auth/me",{
     headers:{cookie:req.get("cookie")??""},cache:"no-store",
@@ -49,7 +60,73 @@ function analyze(game:Source) {
   });
 }
 
-function schedule(entry:Entry) {
+function archive(id:string,entry:Entry) {
+  if(entry.saved || entry.job.state!=="complete" || !entry.job.results.length) return;
+  const {platform,username,job}=entry;
+  const store=historyStore(entry.owner);
+  store.save({id,platform,username,time:Date.now(),results:job.results,options:job.options});
+  if(entry.training) store.saveDeck(id,entry.training.deck);
+  entry.saved=true;
+}
+
+async function owned(id:string):Promise<Entry|undefined>{
+  const user=await owner();
+  if(!user) return;
+  let entry=jobs.get(id);
+  if(!entry){
+    const store=historyStore(user);
+    const saved=store.read(id);
+    if(!saved) return;
+    const {results,platform,username,options}=saved;
+    const job=newBatch(options);
+    Object.assign(job,{results,state:"complete",cursors:[]});
+    entry={job,platform,username,owner:user,touched:Date.now(),working:false,saved:true};
+    const deck=store.deck(id);
+    if(deck) entry.training={positions:queue(results),deck};
+    if(jobs.size>=20){
+      const older=[...jobs].filter(([,e])=>e.saved && !e.working).sort((a,b)=>a[1].touched-b[1].touched)[0];
+      if(older) jobs.delete(older[0]);
+    }
+    jobs.set(id,entry);
+  }
+  // A pre-upgrade development job can only be claimed with its existing tab handle.
+  if(entry.owner==="local" && user.startsWith("local:")) entry.owner=user;
+  if(entry.owner!==user) return;
+  entry.touched=Date.now();
+  return entry;
+}
+
+export async function savedReviews(){
+  const user=await owner();
+  return user?historyStore(user).list():[];
+}
+
+export async function progressReport(id:string){
+  const entry=await owned(id);
+  if(!entry || entry.job.state!=="complete") return null;
+  archive(id,entry);
+  return historyStore(entry.owner).progress(entry);
+}
+
+export async function changeGoal(id:string,goal:number){
+  const entry=await owned(id);
+  if(!entry || entry.job.state!=="complete" || !Number.isInteger(goal) || goal<1 || goal>7) return false;
+  historyStore(entry.owner).update(entry,t=>{t.goal=goal;});
+  return true;
+}
+
+export async function setPractice(id:string,index:number,complete:boolean){
+  const entry=await owned(id);
+  if(!entry || entry.job.state!=="complete" || !Number.isInteger(index) || index<0 || index>6 || typeof complete!=="boolean") return false;
+  historyStore(entry.owner).update(entry,t=>{
+    const key=id+":"+index;
+    if(complete) t.days[key]??=Date.now();
+    else delete t.days[key];
+  });
+  return true;
+}
+
+function schedule(id:string,entry:Entry) {
   const {job,platform,username}=entry;
   entry.working=true;
   const read=async(cursor:string)=>{
@@ -68,6 +145,7 @@ function schedule(entry:Entry) {
   void runBatch(job,read,analyze).finally(()=>{
     entry.working=false;
     entry.touched=Date.now();
+    try {archive(id,entry);} catch {entry.saved=false;} // Status retries persistence and reports failure.
   });
 }
 
@@ -100,13 +178,13 @@ export async function startBatch(platform:Platform,username:string,options:Optio
   }
   const entry={owner:user,username,platform,job,touched:Date.now(),working:false};
   jobs.set(id,entry);
-  schedule(entry);
+  schedule(id,entry);
   return snapshot(id,job,0);
 }
 
 export async function controlBatch(id:string,action:"status"|"pause"|"resume"|"stop",page=0):Promise<Response> {
-  const entry=jobs.get(id);
-  if (!entry || entry.owner!==await owner() || !Number.isSafeInteger(page) || page<0) return missing;
+  const entry=await owned(id);
+  if (!entry || !Number.isSafeInteger(page) || page<0) return missing;
   const {job}=entry;
   entry.touched=Date.now();
   if (action==="pause" && job.state==="running") job.state="pausing";
@@ -117,16 +195,20 @@ export async function controlBatch(id:string,action:"status"|"pause"|"resume"|"s
   }
   if (action==="resume" && (job.state==="failed" || job.state==="paused")) {
     if (!available(entry.owner)) return busy;
-    schedule(entry);
+    schedule(id,entry);
+  }
+  try {
+    archive(id,entry);
+  } catch {
+    return {...snapshot(id,job,page),error:"Review available in memory only. Check server storage and reopen to retry."};
   }
   return snapshot(id,job,page);
 }
 
-type Day={area:Snapshot["profile"]["focus"][number]["area"];exercise:"compare"|"recall"|"reflect"|"apply"};
 
 export async function coachPlan(id:string):Promise<Day[]|null> {
-  const entry=jobs.get(id);
-  if (!entry || entry.owner!==await owner() || entry.job.state!=="complete") return null;
+  const entry=await owned(id);
+  if (!entry || entry.job.state!=="complete") return null;
   if (process.env.LLM_PROVIDER?.toLowerCase()!=="openai" || !process.env.LLM_API_KEY) return null;
   if (entry.plan) return entry.plan;
   const profile=snapshot(id,entry.job,0).profile;
@@ -149,25 +231,40 @@ export async function coachPlan(id:string):Promise<Day[]|null> {
   });
   const plan=await entry.plan;
   if (!plan) delete entry.plan;
+  else historyStore(entry.owner).update(entry,t=>{(t.plans??={})[id]=plan;});
   return plan;
 }
 
 export async function personalDeck(id:string,advance=false):Promise<Deck> {
-  return publicDeck(await getDeck(id,advance));
+  const entry=await owned(id);
+  const deck=publicDeck(await getDeck(id,advance,entry));
+  if(entry && !deck.error) deck.progress=historyStore(entry.owner).training(entry).progress;
+  return deck;
 }
 
 export async function puzzleMove(id:string,key:string,history:string[],action:string,level=0) {
-  const entry=jobs.get(id);
-  if(!entry || entry.owner!==await owner() || !Array.isArray(history)) return null;
+  const entry=await owned(id);
+  if(!entry || !Array.isArray(history)) return null;
   const puzzle=entry.training?.deck.puzzles.find(p=>p.key===key);
   if(!puzzle) return null;
   entry.touched=Date.now();
-  return answer(puzzle,history,action,level);
+  const result=answer(puzzle,history,action,level);
+  const assisted=entry.assisted??=new Set<string>();
+  if(result.kind==="hint" || result.kind==="wrong") assisted.add(key);
+  if(result.kind==="done"){
+    const won=action!=="show" && !assisted.has(key);
+    const at=Date.now();
+    historyStore(entry.owner).update(entry,t=>{
+      t.attempts.push({key,at,won,themes:puzzle.themes,opponent:puzzle.game.opponent,number:puzzle.number});
+      t.progress=record(t.progress,key,won,at);
+    });
+    assisted.delete(key);
+  }
+  return result;
 }
 
-async function getDeck(id:string,advance:boolean):Promise<PrivateDeck> {
-  const entry=jobs.get(id);
-  if (!entry || entry.owner!==await owner() || entry.job.state!=="complete") {
+async function getDeck(id:string,advance:boolean,entry?:Entry):Promise<PrivateDeck> {
+  if (!entry || entry.job.state!=="complete") {
     return {puzzles:[],checked:0,total:0,legacy:false,error:"Reopen a completed review in Player Insights."};
   }
   entry.touched=Date.now();
@@ -190,8 +287,10 @@ async function getDeck(id:string,advance:boolean):Promise<PrivateDeck> {
       if(error) return reject(error);
       try {
         const puzzle:Verified|null=JSON.parse(stdout);
-        if(puzzle) deck.puzzles.push({...puzzle,game,key:game.id+"-"+candidate.number});
-        deck.checked++;
+        const puzzles=puzzle?[...deck.puzzles,{...puzzle,game,key:game.id+"-"+candidate.number}]:deck.puzzles;
+        const next={...deck,puzzles,checked:deck.checked+1};
+        historyStore(entry.owner).saveDeck(id,next);
+        Object.assign(deck,next);
         accept(deck);
       } catch {reject(new Error("Invalid puzzle response"));}
     });
@@ -227,8 +326,8 @@ function interpretQuestion(question:string,previous?:Context) {
 
 export async function askReview(id:string,input:string,previous?:Context,ai=false):
 Promise<(CoachResponse & {mode:"local"|"ai"|"fallback"})|{error:string}> {
-  const entry=jobs.get(id);
-  if(!entry || entry.owner!==await owner() || entry.job.state!=="complete") return missing;
+  const entry=await owned(id);
+  if(!entry || entry.job.state!=="complete") return missing;
   if(typeof input!=="string" || !input.trim() || input.length>400) return {error:"Ask a question in 400 characters or fewer."};
   if(previous && (!intents.includes(previous.topic) || !Number.isSafeInteger(previous.offset) || previous.offset<0 ||
     [previous.side,previous.format,previous.opponent].some(v=>v!==undefined && (typeof v!=="string" || v.length>40)) ||

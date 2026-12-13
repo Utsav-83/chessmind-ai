@@ -154,3 +154,19 @@
 .insights .pi-dialog article {border-top:1px solid var(--border);padding:12px 6px}
 .insights .pi-dialog .pi-question {background:var(--bg-raised);padding:10px 14px;margin:0 0 10px auto;width:fit-content;max-width:88%;border-radius:12px;font-weight:600}
 @media print {.insights .pi-chat {display:none}}
+
+.insights .pi-progress,.insights .pi-library {margin-block:16px;min-width:0}
+.insights .pi-library {border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin:0;background:var(--bg-card)}
+.insights .pi-library>.pi-row {border-top:1px solid var(--border);padding-top:12px;margin-top:12px}
+.insights .pi-progress .pi-two {margin:16px 0 10px}
+.insights .pi-progress .pi-two section {background:var(--bg-raised);padding:16px;min-width:0}
+.insights .pi-progress .pi-two strong {font-size:24px}
+.insights .pi-progress .pi-two svg {display:block;width:100%;color:var(--move-best);margin-block:8px}
+.insights .pi-progress .pi-two section+section svg {color:var(--accent)}
+.insights .pi-progress h4 {font-weight:650;margin:22px 0 10px}
+.insights .pi-progress .pi-line {justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border)}
+.insights .pi-progress .pi-line>span:last-child {text-align:right}
+.insights .pi-progress progress {width:100%;accent-color:var(--move-best)}
+.insights .pi-progress details {margin-top:14px}
+.insights .pi-progress summary,.insights .pi-library summary {cursor:pointer;font-weight:600}
+@media(max-width:600px){.insights .pi-progress .pi-two {grid-template-columns:1fr}.insights .pi-progress {padding:12px}}

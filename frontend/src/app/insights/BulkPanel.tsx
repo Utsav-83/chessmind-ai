@@ -4,7 +4,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {ReviewCoach} from "./ReviewCoach";
 import {PersonalTraining} from "./PersonalTraining";
 import {StyleReport} from "./StyleReport";
-import {PracticePlan} from "./PracticePlan";
+import {ProgressPanel} from "./ProgressPanel";
 import {Cpu} from "lucide-react";
 import {controlBatch,startBatch} from "./bulkActions";
 import {DEFAULT_COUNT,estimatedAccuracy,pageSize,validateOptions,type Snapshot} from "./batch";
@@ -25,6 +25,16 @@ export function lastEnginePlayer():Player|undefined {
     if (saved && ["chess_com","lichess"].includes(saved.platform) && typeof saved.username==="string") return saved;
   } catch { return; }
 }
+export function selectReview(player:Player,id:string){
+  const {platform,username}=player;
+  const key="chessmind.engine."+platform+"."+username.toLowerCase();
+  ids.set(key,id);
+  try {
+    sessionStorage.setItem(key,id);
+    sessionStorage.setItem(cacheKey,JSON.stringify({platform,username}));
+  } catch { /* The in-memory handle still works. */ }
+}
+
 function stored(key:string) {
   try { return ids.get(key)??sessionStorage.getItem(key); } catch { return ids.get(key); }
 }
@@ -101,11 +111,7 @@ export function BulkPanel({platform,username}:Player) {
     try {
       const data=await startBatch(platform,username,options);
       if (!("id" in data)) {setError(data.error);return;}
-      ids.set(key,data.id);
-      try {
-        sessionStorage.setItem(key,data.id);
-        sessionStorage.setItem(cacheKey,JSON.stringify({platform,username}));
-      } catch { /* Keep the in-memory handle while navigating. */ }
+      selectReview({platform,username},data.id);
       setLost(false);
       setJob(data);
     } catch {setError("Could not start analysis. Please try again.");}
@@ -150,6 +156,7 @@ export function BulkPanel({platform,username}:Player) {
           <small>{job.current}{job.options.from || job.options.to ? " · "+(job.options.from||"Start")+" to "+(job.options.to||"today"):""}</small>
         </div>
         <div className="pi-actions">
+          {finished && !!job.completed && <a className="pi-link" href="#review-progress">View progress ↓</a>}
           {job.state==="running" && <button disabled={pending} onClick={()=>void update(job.id,"pause",job.page)}>Pause analysis</button>}
           {(job.state==="paused" || job.state==="failed") && <button disabled={pending} onClick={()=>void update(job.id,"resume",job.page)}>
             {job.state==="failed"?"Retry analysis":"Resume analysis"}</button>}
@@ -171,7 +178,7 @@ export function BulkPanel({platform,username}:Player) {
         {finished && <ReviewCoach key={"coach-"+job.id} id={job.id} username={username} base={base} count={job.completed}/>}
         {finished && <PersonalTraining key={"puzzles-"+job.id} id={job.id} username={username}/>}
         {job.profile && <StyleReport profile={job.profile} base={base}/>}
-        {job.state==="complete" && job.profile && <PracticePlan key={job.id} id={job.id} profile={job.profile} base={base}/>}
+        {job.state==="complete" && job.profile && <ProgressPanel key={job.id} id={job.id} profile={job.profile} base={base}/>}
         <h3>Game reviews</h3>
         {job.results.map(({game,moments,...row})=><details key={game.id}>
           <summary>vs {game.opponent} · {estimatedAccuracy(row)} accuracy

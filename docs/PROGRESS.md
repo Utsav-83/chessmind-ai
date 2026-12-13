@@ -274,3 +274,9 @@ Verified local coaching on a 25-game report, follow-up filters, game links and m
 Older reviews lack exchange measurements. Optional AI checked with a fake provider only.
 D32 records question interpretation, review scope and exchanges.
 2026-12-13
+
+Phase 4C (FR-14, FR-16)
+Saved Stockfish reviews, per-format charts, weekly results, error trends, practice goals, streaks and personal puzzle history. Verified a 25-game report across tabs.
+Single-server storage. Mock access depends on the browser cookie. No historical tab-only attempt backfill or sync across servers.
+D33 records persistence, grouping, streak and goal rules.
+2026-12-13

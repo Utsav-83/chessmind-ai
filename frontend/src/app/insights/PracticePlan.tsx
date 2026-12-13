@@ -24,9 +24,13 @@ function saved(key:string,profile:Profile):{checked:number[];ai:Days|null} {
   return {checked:[],ai:null};
 }
 
-export function PracticePlan({id,profile,base}:{id:string;profile:Profile;base:string}) {
+export function PracticePlan({id,profile,base,initial,schedule,onDay}:{id:string;profile:Profile;base:string;
+  initial?:number[];schedule?:Days;onDay?:(index:number,checked:boolean)=>Promise<boolean>}) {
   const key="insights-week:"+id;
-  const [{checked,ai},setProgress]=useState(()=>saved(key,profile));
+  const [{checked,ai},setProgress]=useState(()=>{
+    const value=saved(key,profile);
+    return {ai:schedule??value.ai,checked:initial??value.checked};
+  });
   const [pending,setPending]=useState(false);
   const [notice,setNotice]=useState("");
   const priorities=profile.focus.slice(0,3);
@@ -39,7 +43,17 @@ export function PracticePlan({id,profile,base}:{id:string;profile:Profile;base:s
   function save(checked:number[],ai:Days|null) {
     setProgress({checked,ai});
     try {sessionStorage.setItem(key,JSON.stringify({checked,ai}));}
-    catch {setNotice("Progress is available until you leave this page.");}
+    catch {if(!onDay) setNotice("Progress is available until you leave this page.");}
+  }
+  async function toggle(index:number,value:boolean){
+    const updated=value?[...checked,index]:checked.filter(k=>k!==index);
+    if(onDay){
+      setPending(true);
+      const ok=await onDay(index,value);
+      setPending(false);
+      if(!ok) return;
+    }
+    save(updated,ai);
   }
   async function personalize() {
     setPending(true);
@@ -64,7 +78,7 @@ export function PracticePlan({id,profile,base}:{id:string;profile:Profile;base:s
       <small>Optional · Sends only style and summary statistics to OpenAI. Choose before starting.</small>
     </div>}
     {notice && <p role="status">{notice}</p>}
-    <small>{ai?"AI schedule":"Stockfish-based schedule"} · Progress stays in this tab for this review.</small>
+    <small>{ai?"AI schedule":"Stockfish-based schedule"} · {onDay?"Completed days are saved with this review.":"Progress stays in this tab."}</small>
     {days.map(({area,exercise},i)=>{
       const issue=priorities.find(p=>p.area===area)!;
       const n=days.slice(0,i).filter(day=>day.area===area).length;
@@ -72,7 +86,7 @@ export function PracticePlan({id,profile,base}:{id:string;profile:Profile;base:s
       const move=ex?.move;
       return <div className="pi-day" key={i+"-"+area+"-"+exercise}>
         <input type="checkbox" disabled={pending} aria-label={"Complete day "+(i+1)} checked={checked.includes(i)}
-          onChange={e=>save(e.target.checked?[...checked,i]:checked.filter(k=>k!==i),ai)}/>
+          onChange={e=>void toggle(i,e.target.checked)}/>
         <details open={i===0}>
           <summary>Day {i+1} · {topics[area][0]}</summary>
           <p>{area==="clock"?"Check how much time was left after moves 10 and 20.":topics[area][1]}</p>

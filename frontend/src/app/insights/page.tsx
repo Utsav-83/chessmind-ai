@@ -6,7 +6,9 @@ import { listAccounts, loadGames, platforms, syncPlayer, type Account, type Reco
 import { Panels, tabs, type Tab } from "./Panels";
 import { searchPlayer, type PublicPlayer } from "./search";
 import { Career, recentReports } from "./Career";
-import { BulkPanel, lastEnginePlayer } from "./BulkPanel";
+import {savedReviews} from "./bulkActions";
+import type {Saved} from "./progress";
+import { BulkPanel, lastEnginePlayer, selectReview } from "./BulkPanel";
 import { PlayerResult } from "./PlayerResult";
 import "./insights.css";
 
@@ -29,8 +31,17 @@ export default function InsightsPage() {
   function listReports() { setSavedPlayers(recentReports().map(report=>report.player)); }
   useEffect(listReports,[]);
   const [lastReview,setLastReview]=useState<ReturnType<typeof lastEnginePlayer>>();
+  const [history,setHistory]=useState<Saved[]>([]);
+  const [historyError,setHistoryError]=useState(false);
   const [live,setLive]=useState<PublicPlayer>();
-  useEffect(()=>{if(!live) setLastReview(lastEnginePlayer());},[live]);
+  useEffect(()=>{
+    if(live) return;
+    let active=true;
+    setLastReview(lastEnginePlayer());
+    savedReviews().then(rows=>{if(active){setHistory(rows);setHistoryError(false);}})
+      .catch(()=>{if(active) setHistoryError(true);});
+    return ()=>{active=false;};
+  },[live]);
   const [searching,setSearching]=useState(false);
   const [lookupError,setLookupError]=useState("");
   const current=useRef<AbortController|null>(null);
@@ -121,6 +132,20 @@ export default function InsightsPage() {
         {!search && <button disabled={!visible.length} onClick={()=>{go("Coach report");requestAnimationFrame(()=>window.print());}}><Printer size={16}/>Print report</button>}
       </div>
     </header>
+    {!live && historyError && <p role="alert">Saved reviews could not be loaded. Refresh to retry.</p>}
+    {!live && !!history.length && <details className="pi-library">
+      <summary>Saved Stockfish reviews · {history.length}</summary>
+      <p>Reopen a report to see progress, goals and personal puzzles.</p>
+      {history.map(r=><div className="pi-row" key={r.id}>
+        <span>{r.username} · {platforms[r.platform]}<small>{new Date(r.time).toLocaleString()} · {r.count} {r.count===1?"game":"games"}</small></span>
+        <div className="pi-actions"><button disabled={!!busy||searching} onClick={()=>{
+          window.history.replaceState(null,"","#review-progress");
+          selectReview(r,r.id);
+          setUsername(r.username);setSite(r.platform);setSearch(true);setLookupError("");
+          setLive({username:r.username,platform:r.platform,ratings:[],partial:false,checked:0});
+        }}>View progress</button></div>
+      </div>)}
+    </details>}
     {!live && savedPlayers.length>0 && <div className="pi-actions">
       <small>Recent reports in this tab</small>
       {savedPlayers.map(player=><button key={player.platform+":"+player.username} disabled={!!busy || searching}
