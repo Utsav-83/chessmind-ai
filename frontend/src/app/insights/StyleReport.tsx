@@ -1,7 +1,7 @@
 import {Crosshair, ScanSearch} from "lucide-react";
 import type {Profile} from "./profile";
 
-const topics={
+export const topics={
   opening:["Opening","Replay the first ten moves. Before moving, check whether your opponent can win material."],
   middle:["Middlegame","Pause at the example. List your opponent’s checks and captures before comparing two candidate moves."],
   end:["Endgame","Replay the ending from the move shown. Compare your king’s activity and the fastest pawn races."],

@@ -11,7 +11,7 @@ import {newBatch,runBatch,snapshot,validateOptions,type Options,type Review,type
 import type {PublicPlayer} from "./search";
 
 type Platform=PublicPlayer["platform"];
-type Entry={owner:string; username:string; platform:Platform; job:Batch; touched:number; working:boolean};
+type Entry={plan?:Promise<Day[]|null>;owner:string; username:string; platform:Platform; job:Batch; touched:number; working:boolean};
 type Response=Snapshot|{error:string};
 const runtime=globalThis as typeof globalThis & {careerJobs?: Map<string,Entry>};
 const jobs=runtime.careerJobs ??= new Map<string,Entry>();
@@ -113,4 +113,34 @@ export async function controlBatch(id:string,action:"status"|"pause"|"resume"|"s
     schedule(entry);
   }
   return snapshot(id,job,page);
+}
+
+type Day={area:Snapshot["profile"]["focus"][number]["area"];exercise:"compare"|"recall"|"reflect"|"apply"};
+
+export async function coachPlan(id:string):Promise<Day[]|null> {
+  const entry=jobs.get(id);
+  if (!entry || entry.owner!==await owner() || entry.job.state!=="complete") return null;
+  if (process.env.LLM_PROVIDER?.toLowerCase()!=="openai" || !process.env.LLM_API_KEY) return null;
+  if (entry.plan) return entry.plan;
+  const profile=snapshot(id,entry.job,0).profile;
+  const priorities=profile.focus.slice(0,3).map(({area,affected,eligible,confidence})=>
+    ({area,affected,eligible,confidence}));
+  if (!priorities.length) return null;
+  const facts={games:profile.games,style:profile.style?.label,priorities};
+  entry.plan=new Promise<Day[]|null>(accept=>{
+    const child=execFile("python",["-m","app.services.practice_plan"],{
+      cwd:resolve(process.cwd(),"../backend"),timeout:20000,windowsHide:true,maxBuffer:16384,
+    },(error,stdout)=>{
+      if (error) return accept(null);
+      try {
+        const days=JSON.parse(stdout);
+        accept(Array.isArray(days) && days.length===7 ? days : null);
+      } catch {accept(null);}
+    });
+    child.stdin?.on("error",()=>accept(null));
+    child.stdin?.end(JSON.stringify(facts));
+  });
+  const plan=await entry.plan;
+  if (!plan) delete entry.plan;
+  return plan;
 }

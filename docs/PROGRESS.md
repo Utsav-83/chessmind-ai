@@ -256,3 +256,9 @@ Verified playing style, ranked weaknesses and linked examples on 25 Chess.com ga
 Older reports require fresh analysis. Clock findings use recorded timeout losses only.
 D29 records evidence thresholds and practice ranking.
 2026-12-13
+
+Phase 3C (FR-15, FR-16)
+Verified seven-day practice, Stockfish comparison and progress after reopening a 25-game report.
+Only fake-provider tests for optional AI. No permanent practice history.
+D30 records optional AI scheduling and tab-local storage.
+2026-12-13

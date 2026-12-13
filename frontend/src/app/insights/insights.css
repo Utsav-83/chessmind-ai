@@ -136,3 +136,10 @@
 .insights .pi-profile .pi-line {padding-block:9px}
 .insights .pi-profile summary small {margin-top:4px}
 .insights .pi-profile .pi-line>:nth-child(2) {max-width:48%}
+
+.insights .pi-week {margin-block:18px}
+.insights .pi-week progress {width:100%;accent-color:var(--move-best);margin-bottom:12px}
+.insights .pi-week .pi-day {display:flex;gap:12px;align-items:baseline;margin-top:10px}
+.insights .pi-week .pi-day input {flex:none;width:18px;height:18px;accent-color:var(--move-best);cursor:pointer}
+.insights .pi-week .pi-day details {flex:1;min-width:0;overflow-wrap:anywhere}
+.insights .pi-week .pi-day input:checked+details>summary {color:var(--move-best)}
