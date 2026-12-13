@@ -250,3 +250,9 @@ Live Stockfish batches verified on Chess.com (25 games) and Lichess (1 game), in
 Local server restart clears jobs. No permanent PGN import or career-wide engine run was performed.
 D28 defines game selection, budgets and job retention.
 2026-12-13
+
+Phase 3B (FR-14, FR-15)
+Verified playing style, ranked weaknesses and linked examples on 25 Chess.com games.
+Older reports require fresh analysis. Clock findings use recorded timeout losses only.
+D29 records evidence thresholds and practice ranking.
+2026-12-13

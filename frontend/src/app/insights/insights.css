@@ -123,3 +123,16 @@
   .insights .pi-run .pi-stats section {padding:10px}
   .insights .pi-run .pi-stats strong {font-size:22px}
 }
+
+.insights .pi-profile {display:grid;gap:14px;margin:18px 0 24px;grid-template-columns:minmax(0,1fr)}
+.insights .pi-profile h3 {margin:0}
+.insights .pi-profile section {min-width:0;overflow-wrap:anywhere}
+.insights .pi-profile .pi-cap {margin-bottom:14px}
+.insights .pi-profile .pi-choice {margin:13px 0;font-size:14px}
+.insights .pi-choice>div:last-child {height:7px;border-radius:9px;background:var(--bg-raised);margin-top:6px;overflow:hidden}
+.insights .pi-choice>div:last-child span {display:block;height:100%;background:var(--move-best);border-radius:9px}
+.insights .pi-profile .pi-turn {margin:12px 0}
+.insights .pi-profile .pi-link {margin:0 0 3px}
+.insights .pi-profile .pi-line {padding-block:9px}
+.insights .pi-profile summary small {margin-top:4px}
+.insights .pi-profile .pi-line>:nth-child(2) {max-width:48%}

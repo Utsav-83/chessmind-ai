@@ -1,3 +1,4 @@
+import {buildProfile,type Profile,type Signals} from "./profile";
 import type {Game} from "./historyData";
 
 export const DEFAULT_COUNT=25;
@@ -6,7 +7,7 @@ export type Source=Game & {pgn:string};
 type Score={cp:number}|{mate_in:number}|{result:string};
 type Moment={number:number; played:string; best:string; line:string; loss:number; label:string;
   before:Score; after:Score; missed:boolean; depth:number};
-export type Review={engine:string; moves:number; loss:number; mistakes:number; inaccuracies:number;
+export type Review={signals?:Signals;engine:string; moves:number; loss:number; mistakes:number; inaccuracies:number;
   blunders:number; missed:number; moments:Moment[]};
 export type Result=Review & {game:Game};
 type State="running"|"pausing"|"paused"|"complete"|"failed"|"cancelled";
@@ -15,6 +16,7 @@ export type Batch={
   seen:Set<string>; skipped:number; error?:string; current?:string;
 };
 export type Snapshot={
+  profile:Profile;
   id:string; state:State; options:Options; current?:string; error?:string; skipped:number;
   completed:number; results:Result[]; page:number;
   totals:Pick<Review,"moves"|"loss"|"mistakes"|"inaccuracies"|"blunders"|"missed">;
@@ -112,7 +114,7 @@ export function snapshot(id:string,job:Batch,page:number):Snapshot {
     totals.blunders+=row.blunders;
     totals.missed+=row.missed;
   }
-  return {id,state,options,current,error,skipped,completed:results.length,totals,page,
+  return {id,state,options,current,error,skipped,profile:buildProfile(results),completed:results.length,totals,page,
     results:results.slice(page*pageSize,(page+1)*pageSize)};
 }
 

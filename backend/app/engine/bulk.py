@@ -11,6 +11,7 @@ import chess
 import chess.engine
 import chess.pgn
 
+from app.engine.play_style import observe
 from app.engine.math import classify_move_for_mover, win_probability
 
 DEPTH = 16
@@ -76,7 +77,7 @@ def evaluate_for_mover(board: chess.Board, move: chess.Move, side: str,
                                      eval_cp, end.get("mate_in"), side, best)
     missed = ("mate_in" in start and result.win_prob_before == 100
               and result.win_prob_after < 100 and not best)
-    only = (not best and len(before) > 1 and
+    only = (len(before) > 1 and
             result.win_prob_before - chance_for_mover(score(before[1]), side) >= 20)
     return {"number": board.fullmove_number, "played": board.san(move),
             "best": board.san(pv[0]), "line": board.variation_san(pv),
@@ -91,6 +92,7 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
         return None
     board = game.board()
     turns = []
+    signals = {"choices": {"check": 0, "capture": 0, "quiet": 0}, "areas": {}, "examples": {}}
     for move in game.mainline_moves():
         if board.turn == (color == "White"):
             following = board.copy()
@@ -99,13 +101,14 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
                 before = analyze(engine, board, deep, 2)
                 after = analyze(engine, following, deep, 1)
                 item = evaluate_for_mover(board, move, color.lower(), before, after)
-                if item["loss"] < 15 and not item["missed"] and not item["only"]:
+                if item["loss"] < 15 and not item["missed"] and (not item["only"] or item["played"] == item["best"]):
                     break
+            observe(signals, board, move, item, chance_for_mover(item["before"], color.lower()))
             turns.append(item)
         board.push(move)
     if not turns:
         return None
-    return {"engine": engine.id["name"], "moves": len(turns),
+    return {"engine": engine.id["name"], "moves": len(turns), "signals": signals,
             "settings": {"depth": DEPTH, "seconds": SECONDS, "deepSeconds": DEEP_SECONDS,
                          "threads": 1, "hash": 64},
             "loss": sum(t["loss"] for t in turns),
