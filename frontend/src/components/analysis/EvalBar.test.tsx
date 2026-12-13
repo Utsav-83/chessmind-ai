@@ -3,7 +3,6 @@ import { winProbability, formatEval, bestMoveArrow, evalBarAriaLabel } from "./E
 import type { components } from "../../api/schema";
 
 type Evaluation = components["schemas"]["Evaluation"];
-type PositionAnalysis = components["schemas"]["PositionAnalysis"];
 
 const basePos = {
   id: "test",

@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useRef, useState } from "react";
-import { ApiError, api } from "../../api/client";
+import { api, streamCoach } from "../../api/client";
 import type { components } from "../../api/schema";
 import { mockedDomains } from "../../mocks/config";
 
@@ -34,105 +34,41 @@ export function CoachPanel({
   const [messages, setMessages] = useState<CoachMessage[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const streamingAnswerRef = useRef<string>("");
+  const pending = useRef(false);
+  const [lastQuestion, setLastQuestion] = useState("");
 
-  async function onSubmit(event: FormEvent) {
+  function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const message = question.trim();
-    if (!message || sending) return;
+    void ask(question.trim(), false);
+  }
+
+  async function ask(message:string, retry:boolean) {
+    if (!message || pending.current) return;
+    pending.current=true;
     setSending(true);
     setError("");
-    streamingAnswerRef.current = "";
-    setMessages((prev) => [...prev, { role: "user", answer: message, references: [], insufficient: false }]);
-    setMessages((prev) => [...prev, { role: "coach", answer: "", references: [], insufficient: false, isStreaming: true }]);
-    setQuestion("");
+    setLastQuestion(message);
+    if (!retry) {
+      setMessages(prev=>[...prev,{role:"user",answer:message,references:[],insufficient:false}]);
+      setQuestion("");
+    }
+    setMessages(prev=>[...prev,{role:"coach",answer:"",references:[],insufficient:false,isStreaming:true}]);
     try {
-      const isMockMode = mockedDomains.includes("coach");
-      const useStreaming = !isMockMode;
-
-      let replyData: { answer: string; insufficient_evidence: boolean; references?: string[] } | null = null;
-
-      if (useStreaming) {
-        streamingAnswerRef.current = "";
-        setMessages((prev) => [...prev, { role: "coach", answer: "", references: [], insufficient: false, isStreaming: true }]);
-
-        const response = await fetch(`/api/v1/coach/chat`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ game_id: gameId, message, stream: true }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Coach request failed: ${response.status}`);
-        }
-
-        const reader = response.body?.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        if (reader) {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split("\n");
-            buffer = lines.pop() ?? "";
-            for (const line of lines) {
-              if (line.startsWith("data: ")) {
-                try {
-                  const data = JSON.parse(line.slice(6));
-                  if (data.type === "delta") {
-                    streamingAnswerRef.current += data.content;
-                    setMessages((prev) => {
-                      const next = [...prev];
-                      const lastIdx = next.length - 1;
-                      if (lastIdx >= 0 && next[lastIdx].role === "coach" && next[lastIdx].isStreaming) {
-                        next[lastIdx] = { ...next[lastIdx], answer: streamingAnswerRef.current };
-                      }
-                      return next;
-                    });
-                  } else if (data.type === "done") {
-                    replyData = data.payload;
-                  }
-                } catch {
-                  // Ignore parse errors
-                }
-              }
-            }
-          }
-        }
-      }
-
-      if (!replyData) {
-        // Fallback to non-streaming (or mock mode)
-        const fallback = await api<{ answer: string; insufficient_evidence: boolean; references?: string[] }>(`/api/v1/coach/chat`, {
-          method: "POST",
-          body: JSON.stringify({ game_id: gameId, message, stream: false }),
-        });
-        replyData = fallback;
-      }
-
-      const references = replyData?.references ?? [];
-      const insufficient = replyData?.insufficient_evidence ?? false;
-      setMessages((prev) => {
-        const next = [...prev];
-        const lastIdx = next.length - 1;
-        if (lastIdx >= 0 && next[lastIdx].role === "coach" && next[lastIdx].isStreaming) {
-          next[lastIdx] = {
-            role: "coach",
-            answer: replyData?.answer ?? "",
-            references,
-            insufficient,
-            isStreaming: false,
-          };
-        }
-        return next;
-      });
+      const reply = mockedDomains.includes("coach")
+        ? await api<{answer:string;references?:string[];insufficient_evidence:boolean}>("/api/v1/coach/chat",{
+            method:"POST",body:JSON.stringify({game_id:gameId,message,stream:false}),
+          })
+        : await streamCoach(gameId,message,answer=>{
+            setMessages(prev=>prev.map(m=>m.isStreaming ? {...m,answer} : m));
+          });
+      setMessages(prev=>prev.map(m=>m.isStreaming ? {
+        role:"coach",answer:reply.answer,references:reply.references??[],insufficient:!!reply.insufficient_evidence,
+      } : m));
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Coach could not answer.");
-      setMessages((prev) => prev.filter((m) => !(m.role === "coach" && m.isStreaming)));
+      setError(cause instanceof Error ? cause.message : "Coach could not answer.");
+      setMessages(prev=>prev.filter(m=>!m.isStreaming));
     } finally {
+      pending.current=false;
       setSending(false);
     }
   }
@@ -172,7 +108,9 @@ export function CoachPanel({
 
       {error && (
         <p role="alert" className="mt-2 text-sm text-error" data-testid="coach-error">
-          {error}
+          {error}{" "}
+          <button type="button" className="font-semibold underline" disabled={sending}
+            onClick={()=>void ask(lastQuestion,true)}>Retry</button>
         </p>
       )}
 

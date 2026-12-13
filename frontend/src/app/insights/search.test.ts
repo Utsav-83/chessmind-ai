@@ -25,12 +25,12 @@ it("FR-14 searches Chess.com by normalized name and returns only public chess fi
 });
 
 it("FR-14 reads Lichess ratings and timestamps from one public request",async()=>{
-  const stub=respond(Response.json({username:"Player_2",createdAt:1704067200000,profile:{flag:"IN"},count:{all:101},
+  const stub=respond(Response.json({username:"Player_2",createdAt:1704067200000,profile:{flag:"IN"},count:{all:101,rated:80,win:41,loss:50,draw:10},
     perfs:{rapid:{games:0,rating:1500},blitz:{games:60,rating:1740,prov:true}}}));
   const result=await searchPlayer("lichess","player_2");
   expect(stub).toHaveBeenCalledTimes(1);
   expect(stub).toHaveBeenCalledWith("https://lichess.org/api/user/player_2",expect.anything());
-  expect(result).toMatchObject({profile:{username:"Player_2",joined:"2024-01-01",total:101,ratings:[{format:"Blitz",rating:1740,provisional:true}]}});
+  expect(result).toMatchObject({profile:{username:"Player_2",joined:"2024-01-01",total:101,rated:80,results:{win:41,loss:50,draw:10},ratings:[{format:"Blitz",rating:1740,provisional:true}]}});
 });
 
 it("FR-14 rejects invalid usernames and unknown platforms before sending requests",async()=>{

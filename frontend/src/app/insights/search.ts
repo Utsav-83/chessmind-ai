@@ -1,6 +1,7 @@
 "use server";
 
-import { publicPlayerRequest } from "../../api/client";
+import { normalize, type Game, type SourceGame } from "./historyData";
+import { publicArchiveRequest, publicPlayerRequest } from "../../api/client";
 import type { Account } from "./data";
 
 type Platform = Account["platform"];
@@ -20,6 +21,8 @@ export type PublicPlayer = {
   joined?: string;
   lastSeen?: string;
   total?: number;
+  rated?: number;
+  results?: Rating["record"];
   ratings: Rating[];
   partial: boolean;
   checked: number;
@@ -77,13 +80,17 @@ const cooldown = new Map<Platform, number>();
 
 async function request(platform: Platform, name: string, stats = false) {
   const response = await publicPlayerRequest(platform, name, stats);
+  observeLimit(platform, response);
+  return response;
+}
+
+function observeLimit(platform:Platform, response:Response) {
   if (response.status === 429) {
     const retry = response.headers.get("retry-after");
     const milliseconds = retry && !/^\d+$/.test(retry)
       ? Date.parse(retry) - Date.now() : Number(retry) * 1000;
     cooldown.set(platform, Date.now() + Math.max(60000, milliseconds || 0));
   }
-  return response;
 }
 
 export async function searchPlayer(platform: Platform, username: string): Promise<Result> {
@@ -124,13 +131,17 @@ export async function searchPlayer(platform: Platform, username: string): Promis
         partial = true;
       }
     }
+    const totals = fields(data.count);
+    const win=count(totals.win), draw=count(totals.draw), loss=count(totals.loss);
     const profile: PublicPlayer = {
       username: data.username, platform, partial,
       title: typeof data.title === "string" ? data.title : undefined,
       country: code && /^[A-Z]{2}$/.test(code) ? code : undefined,
       joined: lichess ? date(data.createdAt, 1) : date(data.joined, 1000),
       lastSeen: lichess ? date(data.seenAt, 1) : date(data.last_online, 1000),
-      total: count(fields(data.count).all),
+      total: count(totals.all),
+      rated: count(totals.rated),
+      results: win!==undefined && draw!==undefined && loss!==undefined ? {win,draw,loss} : undefined,
       ratings: ratings(source, lichess),
       checked: Date.now(),
     };
@@ -141,6 +152,53 @@ export async function searchPlayer(platform: Platform, username: string): Promis
     return {profile};
   } catch {
     return {error: "Could not reach " + site + ". Check your connection and try again."};
+  } finally {
+    busy.delete(platform);
+  }
+}
+
+type Page = {games:Game[]; next:string[]; skipped:number} | {error:string};
+export async function historyPage(platform:Platform, username:string, cursor:string):Promise<Page> {
+  const name=typeof username==="string" ? username.toLowerCase() : "";
+  const lichess=platform==="lichess";
+  if ((!lichess && platform!=="chess_com") || !/^[a-z0-9_-]{2,30}$/.test(name) ||
+      typeof cursor!=="string" || (cursor && !(lichess ? /^\d{1,13}$/ : /^\d{4}\/(0[1-9]|1[0-2])$/).test(cursor)))
+    return {error:"Invalid archive request."};
+  const limit={error:"The platform is limiting requests. Wait at least one minute and resume."};
+  if ((cooldown.get(platform)??0)>Date.now()) return limit;
+  if (busy.has(platform)) return {error:"A search is running. Resume in a few seconds."};
+  busy.add(platform);
+  try {
+    const response=await publicArchiveRequest(platform,name,cursor);
+    observeLimit(platform,response);
+    if (response.status===429) return limit;
+    if (!response.ok) return {error:"Game archive unavailable ("+response.status+"). Resume shortly."};
+    let rows:SourceGame[];
+    let next:string[]=[];
+    if (lichess) {
+      rows=(await response.text()).split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line));
+      if (rows.length>=300) {
+        const oldest=Number(rows.at(-1)?.createdAt);
+        if (!oldest || (cursor && oldest>Number(cursor))) throw Error("Invalid cursor");
+        next=[String(oldest-1)];
+      }
+    } else {
+      const data=await response.json();
+      if (!cursor) {
+        const months:string[]=data.archives.map((url:string)=>{
+          const month=url.match(/\/games\/(\d{4}\/(?:0[1-9]|1[0-2]))$/)?.[1];
+          if (!month) throw Error("Invalid archive month");
+          return month;
+        });
+        return {games:[], next:[...new Set(months)].sort().reverse(), skipped:0};
+      }
+      if (!Array.isArray(data.games)) throw Error("Invalid games");
+      rows=data.games;
+    }
+    const games=rows.map(row=>normalize(row,name,lichess)).filter((g):g is Game=>!!g);
+    return {games,next,skipped:rows.length-games.length};
+  } catch {
+    return {error:"The archive download was interrupted. Resume to retry this batch."};
   } finally {
     busy.delete(platform);
   }

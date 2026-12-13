@@ -232,3 +232,15 @@ Verified live public profile and rating searches on Chess.com and Lichess in the
 Full career history and analysis remain outside this phase.
 D25 separates public searches from imports.
 2026-12-12
+
+Player Insights phase 2 (FR-14, FR-15)
+Verified both live archives, game links, filters, pagination and result-based suggestions.
+Public archive counts can differ from profiles. No permanent imports or bulk engine analysis.
+D26 separates standard results from other records.
+2026-12-12
+
+Frontend verification fixes (FR-13, FR-14, FR-15, FR-17)
+One coach response per question with explicit retry, consistent puzzle times, filtered dates and recent career reports. Lint and typecheck clean.
+Coach streams tested with fixtures. Lichess profile and archive totals can differ.
+D27 keeps two public reports in the current tab and shows the difference between sources.
+2026-12-13

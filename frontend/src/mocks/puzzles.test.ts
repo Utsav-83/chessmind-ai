@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Chess } from "chess.js";
-import { debugCatalog, nextPuzzle, nextPuzzleSequential, nextPuzzleForTheme, puzzleHint, findPuzzle, resetHintCounts, submitAttempt } from "./puzzles";
+import { debugCatalog, nextPuzzle, nextPuzzleSequential, nextPuzzleForTheme, puzzleHint, resetHintCounts, submitAttempt } from "./puzzles";
 
 const catalog = debugCatalog();
 const published = catalog.filter((item) => item.verification_status === "verified");

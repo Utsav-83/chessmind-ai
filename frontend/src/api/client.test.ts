@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 
 const SIGNED_IN_MARKER = "chessmind_was_signed_in";
-const API_BASE_URL = "http://localhost:8000";
 
 function setupDom(pathname = "/games") {
   const location = { pathname, href: "" };
@@ -126,7 +125,7 @@ describe("api() 401 redirect behavior", () => {
     const fetchMock = makeFetch(401);
     vi.stubGlobal("fetch", fetchMock);
 
-    const { api, ApiError } = await import("./client");
+    const { api } = await import("./client");
     const p1 = api("/api/v1/games").catch(() => {});
     const p2 = api("/api/v1/games").catch(() => {});
     await Promise.all([p1, p2]);
@@ -136,7 +135,7 @@ describe("api() 401 redirect behavior", () => {
   });
 
   it("7. Successful /api/v1/auth/me sets the marker; successful /api/v1/auth/logout clears it", async () => {
-    const location = setupDom("/games");
+    setupDom("/games");
     const setItemMock = vi.fn();
     const removeItemMock = vi.fn();
     Object.defineProperty(window, "sessionStorage", {

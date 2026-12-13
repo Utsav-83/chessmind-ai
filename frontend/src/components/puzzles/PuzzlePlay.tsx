@@ -140,7 +140,7 @@ export function PuzzlesPage() {
       if (startedAt.current != null) setElapsed(Date.now() - startedAt.current);
     }, 200);
     return () => clearInterval(timer);
-  }, [phase]);
+  }, [phase, puzzle]);
 
   function durationMs(): number {
     return startedAt.current == null ? 0 : Math.max(0, Date.now() - startedAt.current);
@@ -151,6 +151,7 @@ export function PuzzlesPage() {
       if (!puzzle) return;
       const board = options.boardFen ?? fen;
       try {
+        const submittedMs = durationMs();
         const attempt = await api<Attempt & { status?: string; engine_reply?: string }>(
           `/api/v1/puzzles/${puzzle.id}/attempts`,
           {
@@ -158,12 +159,12 @@ export function PuzzlesPage() {
             body: JSON.stringify({
               submitted_moves: moves,
               hints_used: hintCount,
-              duration_ms: durationMs(),
+              duration_ms: submittedMs,
               ...(options.giveUp ? { give_up: true } : {}),
             }),
           },
         );
-        setLastAttempt(attempt);
+        setLastAttempt({...attempt, duration_ms: attempt.duration_ms ?? submittedMs});
         const serverStatus = attempt.status ?? (attempt.is_correct ? "correct" : "incorrect");
 
         if (serverStatus === "correct") {
@@ -171,9 +172,11 @@ export function PuzzlesPage() {
           const sanMoves = buildSanFromSolution(puzzle.fen, sol?.solver_moves ?? [], sol?.engine_replies ?? {});
           setSolution(sanMoves);
           setPositions(previous => [...previous, board]);
+          const solvedMs = attempt.duration_ms ?? submittedMs;
+          setElapsed(solvedMs);
           setPhase("solved");
           setFeedback("Correct — puzzle solved.");
-          setStatus(`Solved in ${durationMs()} ms · hints ${attempt.hints_used}`);
+          setStatus(`Solved in ${solvedMs} ms · hints ${attempt.hints_used}`);
           setHint("");
           setRemainingHints(null);
           return;

@@ -97,3 +97,9 @@
   .insights .pi-search form > * { width:100%; justify-content:center }
   .insights .pi-live .pi-stats section { padding:12px }
 }
+
+.insights .pi-advice p { margin: 14px 0; color:var(--text-primary); line-height:1.6 }
+.insights .pi-advice p + p { border-top:1px solid var(--border); padding-top:14px }
+.insights .pi-two .pi-chart { margin-top:0 }
+.insights .pi-two .pi-chart .pi-row { margin-top:12px }
+.insights .pi-stack .pi-stats strong { font-size:clamp(18px,2vw,26px); overflow-wrap:anywhere }

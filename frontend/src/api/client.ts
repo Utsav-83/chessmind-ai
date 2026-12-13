@@ -23,7 +23,7 @@ const SIGNED_IN_MARKER = "chessmind_was_signed_in";
 // Prevents concurrent 401 responses from triggering multiple redirects
 let redirecting = false;
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -65,24 +65,102 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (typeof window !== "undefined" && path === "/api/v1/auth/logout" && response.ok) {
     window.sessionStorage.removeItem(SIGNED_IN_MARKER);
   }
+  return response;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await request(path, init);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
-// Only public profile requests. Never forward a ChessMind cookie or bearer token.
+// Only public profile and game requests. Never forward a ChessMind cookie or bearer token.
 export function publicPlayerRequest(platform: "chess_com" | "lichess", username: string, stats = false) {
   const name = encodeURIComponent(username.toLowerCase());
   const url = platform === "lichess"
     ? "https://lichess.org/api/user/" + name
     : "https://api.chess.com/pub/player/" + name + (stats ? "/stats" : "");
+  return publicRequest(url, "application/json", 10000);
+}
+
+export function publicArchiveRequest(platform: "lichess" | "chess_com", username: string, cursor: string) {
+  const name = encodeURIComponent(username);
+  if (platform === "lichess") {
+    const query = new URLSearchParams({max:"300", opening:"true", moves:"false", sort:"dateDesc"});
+    if (cursor) query.set("until", cursor);
+    return publicRequest("https://lichess.org/api/games/user/"+name+"?"+query, "application/x-ndjson", 90000);
+  }
+  if (cursor && !/^\d{4}\/(0[1-9]|1[0-2])$/.test(cursor)) throw Error("Invalid month");
+  return publicRequest("https://api.chess.com/pub/player/"+name+"/games/"+(cursor || "archives"), "application/json", 120000);
+}
+
+function publicRequest(url:string, accept:string, timeout:number) {
   return fetch(url, {
     credentials: "omit",
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(timeout),
     headers: {
-      Accept: "application/json",
+      Accept: accept,
       "User-Agent": "ChessMindAI/1.0 (+https://github.com/Utsav-83/chessmind-ai)",
     },
   });
+}
+
+type CoachReply = {answer: string; references?: string[]; insufficient_evidence?: boolean};
+
+export async function streamCoach(gameId:string, message:string, update:(text:string)=>void):Promise<CoachReply> {
+  const response = await request("/api/v1/coach/chat", {
+    method:"POST", body:JSON.stringify({game_id:gameId,message,stream:true}),
+  });
+  const interrupted = new Error("Coach reply interrupted. Please retry.");
+  const invalid = new Error("The coach sent an invalid response. Please retry.");
+  const reader = response.body?.getReader();
+  const decoder = new TextDecoder();
+  if (!reader) throw interrupted;
+  let buffer = "";
+  let answer = "";
+  let event = "";
+  function line(text:string):CoachReply | undefined {
+    if (!text) { event=""; return; }
+    if (text.startsWith("event:")) { event=text.slice(6).trim(); return; }
+    if (!text.startsWith("data:")) return;
+    const raw=text.slice(5).trim();
+    if (raw==="[DONE]") {
+      if (!answer) throw interrupted;
+      return {answer};
+    }
+    let data;
+    try { data=JSON.parse(raw); } catch { throw invalid; }
+    if (event==="error" || data?.type==="error") {
+      const reason=data?.message ?? data?.payload?.message ?? data?.content ?? data;
+      throw new Error(typeof reason==="string" && reason ? reason : "Coach could not answer.");
+    }
+    if (data?.type==="delta" && typeof data.content==="string") {
+      answer+=data.content;
+      update(answer);
+      return;
+    }
+    if (data?.type==="done" && typeof data.payload?.answer==="string") {
+      const {references}=data.payload;
+      if (references!=null && !Array.isArray(references)) throw invalid;
+      return data.payload;
+    }
+    throw invalid;
+  }
+  try {
+    while (true) {
+      const {value,done}=await reader.read();
+      const lines=(buffer+decoder.decode(value,{stream:!done})).split(/\r?\n/);
+      buffer=done ? "" : lines.pop() ?? "";
+      for (const text of lines) {
+        const reply=line(text);
+        if (reply) return reply;
+      }
+      if (done) throw interrupted;
+    }
+  } finally {
+    void reader.cancel().catch(()=>{ /* A failed stream is already closed. */ });
+    reader.releaseLock();
+  }
 }

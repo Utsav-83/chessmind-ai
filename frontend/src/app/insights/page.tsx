@@ -5,6 +5,7 @@ import { mockedDomains } from "../../mocks/config";
 import { listAccounts, loadGames, platforms, syncPlayer, type Account, type RecordGame } from "./data";
 import { Panels, tabs, type Tab } from "./Panels";
 import { searchPlayer, type PublicPlayer } from "./search";
+import { Career, recentReports } from "./Career";
 import { PlayerResult } from "./PlayerResult";
 import "./insights.css";
 
@@ -23,6 +24,9 @@ export default function InsightsPage() {
   const [search,setSearch]=useState(false);
   const [site,setSite]=useState<Account["platform"]>("chess_com");
   const [username,setUsername]=useState("");
+  const [savedPlayers,setSavedPlayers]=useState<PublicPlayer[]>([]);
+  function listReports() { setSavedPlayers(recentReports().map(report=>report.player)); }
+  useEffect(listReports,[]);
   const [live,setLive]=useState<PublicPlayer>();
   const [searching,setSearching]=useState(false);
   const [lookupError,setLookupError]=useState("");
@@ -114,9 +118,20 @@ export default function InsightsPage() {
         {!search && <button disabled={!visible.length} onClick={()=>{go("Coach report");requestAnimationFrame(()=>window.print());}}><Printer size={16}/>Print report</button>}
       </div>
     </header>
+    {!live && savedPlayers.length>0 && <div className="pi-actions">
+      <small>Recent reports in this tab</small>
+      {savedPlayers.map(player=><button key={player.platform+":"+player.username} disabled={!!busy || searching}
+        onClick={()=>{
+          setSite(player.platform);
+          setUsername(player.username);
+          setLookupError("");
+          setSearch(true);
+          setLive(player);
+        }}>Reopen {player.username} · {platforms[player.platform]}</button>)}
+    </div>}
     {search && <section className="pi-search">
       <h2>Find a player</h2>
-      <p>Look up a public profile and current ratings. Searching does not link an account or save games.</p>
+      <p>Look up a public profile and current ratings. The last two completed reports stay in this tab. Searches do not link accounts or add games to your library.</p>
       <form onSubmit={lookup} className="pi-actions">
         <input aria-label="Username" value={username} required maxLength={30} disabled={searching}
           autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Enter a username"
@@ -131,7 +146,7 @@ export default function InsightsPage() {
       {searching && <p role="status">Checking {platforms[site]}…</p>}
       {lookupError && <p role="alert">{lookupError}</p>}
     </section>}
-    {live && <PlayerResult player={live}/>}
+    {live && <><PlayerResult player={live}/><Career key={live.platform+live.username} player={live} onSaved={listReports}/></>}
     {live && !demo && <section className="pi-actions">
       <button disabled={!!busy} onClick={()=>{
         void load(undefined,{site:live.platform,name:live.username});

@@ -84,6 +84,8 @@ test("FR-13 hint increments hints_used; solving shows the solution", async ({ pa
 
   await expect(page.getByTestId("puzzle-feedback")).toContainText("solved", { timeout: 10_000 });
   await expect(page.getByTestId("puzzle-hints-used")).toHaveText("3");
+  const savedMs = await page.getByTestId("puzzle-attempt").getByText("Time (ms)", {exact:true}).locator("..").locator("dd").innerText();
+  await expect(page.getByTestId("puzzle-status")).toContainText("Solved in " + savedMs + " ms");
   await expect(page.getByTestId("puzzle-solution")).toContainText("Ra8#");
   await expect(page.getByTestId("puzzle-board").locator("line")).toHaveCount(0);
   await page.getByRole("button", { name: "Analyze puzzle" }).click();
