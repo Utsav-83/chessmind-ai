@@ -19,10 +19,10 @@ export const failures={
 };
 export type Failure={error:string};
 
-export function worker<T>(mode:"question"|"plan"|"move",data:object,valid:(value:T)=>boolean):Promise<T|Failure> {
+export function worker<T>(mode:"question"|"plan"|"move"|"train",data:object,valid:(value:T)=>boolean):Promise<T|Failure> {
   return new Promise(resolveResult=>{
     const fail=(error:string)=>resolveResult({error});
-    const child=execFile("python",["-m","app.services.insights_ai",mode],{
+    const child=execFile("python",["-m",mode==="train"?"app.engine.training":"app.services.insights_ai",mode],{
       cwd:resolve(process.cwd(),"../backend"),timeout:mode==="move"?12000:18000,windowsHide:true,maxBuffer:16384,
     },(error,stdout)=>{
       if(error) return fail(error.killed?failures.timeout:failures.service);

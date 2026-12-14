@@ -13,6 +13,9 @@ import { EvalBar } from "./EvalBar";
 type ReplayProps = {
   fen: string;
   position?: components["schemas"]["PositionAnalysis"];
+  arrows?:boolean;
+  toggleArrows?:(v:boolean)=>void;
+  nextPosition?:components["schemas"]["PositionAnalysis"];
   recordedMove?: string;
   preview?: boolean;
   flipped: boolean;
@@ -23,7 +26,8 @@ type ReplayProps = {
 
 const control = "rounded-control border border-line bg-card text-primary px-3 py-2 text-sm hover:bg-raised disabled:opacity-50";
 
-export function ReplayBoard({ fen, position, recordedMove, preview, flipped, onFlip, suggestion, onBefore }: ReplayProps) {
+export function ReplayBoard({ arrows,toggleArrows,nextPosition,fen, position, recordedMove, preview, flipped, onFlip, suggestion, onBefore }: ReplayProps) {
+  const [variations,setVariations]=useState<string[][]>([]);
   const [line, setLine] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
@@ -38,7 +42,11 @@ export function ReplayBoard({ fen, position, recordedMove, preview, flipped, onF
   const lastMove = latest ?? (recordedMove ? { from: recordedMove.slice(0, 2), to: recordedMove.slice(2, 4) } : null);
   const branch = line.length > 0;
 
-  const analysis = useLiveAnalysis(board, !preview);
+  const storedLine=!branch&&nextPosition?.best_move&&nextPosition.pv?.length?{
+    move:nextPosition.best_move,san:nextPosition.pv.join(" "),score:nextPosition.eval_before
+  }:undefined;
+  const live=useLiveAnalysis(board,!preview,storedLine);
+  const analysis=toggleArrows?{...live,arrow:!!arrows,setArrow:toggleArrows}:live;
   const arrowMove = analysis.arrow ? analysis.best?.move : branch ? undefined : suggestion;
 
   function play(from: string, to: string, promotion?: string) {
@@ -47,6 +55,9 @@ export function ReplayBoard({ fen, position, recordedMove, preview, flipped, onF
   }
 
   function changeLine(next: string[]) {
+    if(line.length>next.length||!line.every((san,i)=>san===next[i])){
+      setVariations(old=>[line,...old.filter(v=>v.join(" ")!==line.join(" "))].slice(0,6));
+    }
     setLine(next);
     setSaved("");
     setError("");
@@ -110,6 +121,8 @@ export function ReplayBoard({ fen, position, recordedMove, preview, flipped, onF
           </>
         )}
       </div>
+      {variations.filter(v=>v.join(" ")!==line.join(" ")).map(v=>
+        <button key={v.join(" ")} className={control+" mt-2 mr-2"} onClick={()=>changeLine(v)}>Reopen line · {v.join(" ")}</button>)}
       {saving && <ChessLoader label="Saving variation…"/>}
       {!preview && !analysis.over && <div className="mt-4">
         <EngineLines analysis={analysis} play={play} disabled={saving} />

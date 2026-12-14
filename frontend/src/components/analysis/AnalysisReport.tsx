@@ -52,7 +52,7 @@ function formatEval(value: components["schemas"]["Evaluation"]): string {
   return `${((value.cp ?? 0) / 100).toFixed(2)}`;
 }
 
-function accuracyEstimate(meanLoss: number): string {
+export function accuracyEstimate(meanLoss: number): string {
   if (!Number.isFinite(meanLoss)) return "—";
   let accuracy = 103.1668 * Math.exp(-0.04354 * meanLoss) - 3.1669;
   accuracy = Math.min(100, Math.max(0, accuracy));
@@ -70,7 +70,7 @@ export function summarise(positions: PositionAnalysis[]) {
   for (const position of moves) {
     counts[position.label] = (counts[position.label] ?? 0) + 1;
     const loss = position.eval_loss ?? 0;
-    if (position.ply % 2 === 1) {
+    if (position.fen?.split(" ")[1] ? position.fen.split(" ")[1]==="w" : position.ply % 2 === 1) {
       whiteLoss += loss;
       whiteCount += 1;
     } else {
@@ -128,7 +128,13 @@ export function AnalysisReport({
   onSelectPly: (ply: number) => void;
 }) {
   const summary = summarise(positions);
-  const sentence = gameSentence(positions);
+  const sentence = ["White","Black"].map(side=>{
+    const rows=positions.filter(p=>p.played_move&&p.fen.split(" ")[1]===(side==="White"?"w":"b"));
+    return side+" · "+["blunder","mistake","inaccuracy"].map(label=>{
+      const n=rows.filter(p=>p.label===label).length;
+      return n+" "+(n===1?label:label==="inaccuracy"?"inaccuracies":label+"s");
+    }).join(", ");
+  });
   const selected =
     positions.find((item) => item.ply === selectedPly) ??
     positions.find((item) => item.is_critical) ??
@@ -140,7 +146,8 @@ export function AnalysisReport({
     <section className="mt-8 grid gap-6" aria-label="Analysis report" data-testid="analysis-report">
       <div className="rounded-card border border-line bg-card p-4" data-testid="game-summary">
         <h3 className="text-sm font-semibold text-muted">Game summary</h3>
-        <p className="mt-2 text-sm text-muted">{sentence}</p>
+        {sentence.map(line=><p key={line} className="mt-2 text-sm">{line}</p>)}
+        <p className="mt-2 text-xs text-muted">Stockfish estimates, measured in win-chance points lost. Inaccuracy ≥5 · Mistake ≥10 · Blunder ≥20. Accuracy is ChessMind’s estimate.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -157,7 +164,7 @@ export function AnalysisReport({
           <div className="mt-3 space-y-1">
             {summary.whiteCount > 0 && (
               <p className="text-sm text-muted">
-                White gave away {summary.meanLossWhite}% win chance per move on average{" "}
+                White gave away {summary.meanLossWhite} win-chance points per move on average{" "}
                 <span title="This app's own estimate; it will not match other sites." className="underline underline-offset-4">
                   Accuracy (estimate): {accuracyEstimate(summary.meanLossWhite)}
                 </span>
@@ -165,7 +172,7 @@ export function AnalysisReport({
             )}
             {summary.blackCount > 0 && (
               <p className="text-sm text-muted">
-                Black gave away {summary.meanLossBlack}% win chance per move on average{" "}
+                Black gave away {summary.meanLossBlack} win-chance points per move on average{" "}
                 <span title="This app's own estimate; it will not match other sites." className="underline underline-offset-4">
                   Accuracy (estimate): {accuracyEstimate(summary.meanLossBlack)}
                 </span>
@@ -200,7 +207,8 @@ export function AnalysisReport({
         ) : (
           <ul className="mt-2 flex flex-wrap gap-2 flex-col md:flex-row">
             {criticals.map((item) => {
-              const { move, side } = moveOfPly(item.ply);
+              const parts=item.fen.split(" ");
+              const move=parts[5],side=parts[1]==="b"?"Black":"White";
               const loss = item.eval_loss ?? 0;
               return (
                 <li key={item.id} className="rounded border border-line bg-card p-3 flex flex-col gap-1">
@@ -230,7 +238,7 @@ export function AnalysisReport({
 
       <div className="rounded-card border border-line bg-card p-4" data-testid="engine-footer">
         <p className="text-sm text-muted">
-          Analysed with {job?.engine_name ?? "Stockfish"} at depth {job?.depth ?? 16}
+          Analysed with {job?.engine_name ?? "local Stockfish · up to depth 16 or 45,000 nodes per position"} · depth {selected?.depth??job?.depth??"—"} for this move
           {whiteWinChance != null ? ` · After this move, White has about ${whiteWinChance}% chance to win` : ""}
         </p>
         {whiteWinChance != null && selected ? (

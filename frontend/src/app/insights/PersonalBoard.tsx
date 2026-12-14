@@ -8,8 +8,8 @@ import {puzzleMove} from "./bulkActions";
 import type {PersonalPuzzle} from "./personal";
 
 const button="rounded-control border border-line px-3 py-2 text-sm hover:bg-raised disabled:opacity-50";
-type Props={id:string;puzzle:PersonalPuzzle;finish:(won:boolean)=>void;next:()=>void};
-export function PersonalBoard({id,puzzle:p,finish,next}:Props) {
+type Props={onTheme?:(themes:string[])=>void;id:string;puzzle:PersonalPuzzle;finish:(won:boolean,themes?:string[])=>void;next:()=>void;practiceOnly?:boolean;nextLabel?:string};
+export function PersonalBoard({onTheme,id,puzzle:p,finish,next,practiceOnly=false,nextLabel}:Props) {
   const [history,setHistory]=useState<string[]>([]);
   const [result,setResult]=useState<{played:string;solution:string;explanation?:string;themes:string[]}>();
   const [waiting,setWaiting]=useState(false);
@@ -30,7 +30,7 @@ export function PersonalBoard({id,puzzle:p,finish,next}:Props) {
     if(done || browsing || waiting) return;
     setWaiting(true);
     try {
-      const reply=await puzzleMove(id,p.key,history,action,hint+1);
+      const reply=await puzzleMove(id,p.key,history,action,hint+1,practiceOnly);
       if(!reply) {setFeedback("This review expired. Start a fresh analysis in Player Insights.");return;}
       if(reply.kind==="wrong") {
         setAssisted(true);
@@ -48,9 +48,12 @@ export function PersonalBoard({id,puzzle:p,finish,next}:Props) {
         setFeedback("Correct. Stockfish has replied. Find your next move.");
       } else {
         setResult(reply);
+        onTheme?.(reply.themes);
         setHistory(reply.line);
         setCursor(reply.line.length);
-        finish(!assisted && action!=="show");
+        const independent=!assisted && action!=="show";
+        if(practiceOnly) finish(independent,reply.themes);
+        else finish(independent);
         setFeedback(action==="show"?"Solution revealed · Try again in 10 minutes.":
           assisted?"Solved with help · Try it again in 10 minutes.":"Solved without help!");
       }
@@ -89,7 +92,7 @@ export function PersonalBoard({id,puzzle:p,finish,next}:Props) {
         <p className="text-sm text-muted">Stockfish depth {p.depth} · Position themes: {result.themes.map(t=>t==="fallback"?"calculation":t.replaceAll("_"," ")).join(" · ")}</p>
         <div className="flex flex-wrap gap-2">
           <button className={button} onClick={()=>setReview(true)}>Analyze position</button>
-          <button className="rounded-control bg-accent px-4 py-2 font-semibold text-accent-text" onClick={next}>Next puzzle</button>
+          <button className="rounded-control bg-accent px-4 py-2 font-semibold text-accent-text" onClick={next}>{nextLabel??"Next puzzle"}</button>
         </div>
       </>}
     </div>

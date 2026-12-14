@@ -310,3 +310,21 @@ The web coaches share a bounded request cache and use local responses when NVIDI
 Cache and cooldown are per server process. Ollama remains a future option.
 D38 documents selection, expiry, concurrency and fallback.
 2026-12-14
+
+Phase 5A–5E (FR-04, FR-13 to FR-17)
+Training Room uses reviewed mistakes, recorded openings, spaced puzzles, opt-in coaching and activity trends.
+Browser-only progress is lost when storage is cleared. Endgame wins cover games reaching that phase.
+D39 records privacy, scoring and weekly comparisons.
+2026-12-14
+
+Phase 5 website verification (FR-04, FR-13 to FR-17)
+Fixed original move coaching, selected review retention, puzzle count and late session results.
+Original PostgreSQL test login rejected. The complete suite passed on a temporary test instance.
+No new product decisions. See WEBSITE_CHECK_2026-12-14.md for coverage and limits.
+2026-12-14
+
+Game reviews, practice and coaching (FR-04, FR-07, FR-13, FR-17)
+Real local game reports, persistent arrows, question routing, puzzle rotation and level, related drills and opening exploration.
+Cloud answers depend on provider availability. Practice uses a finite verified catalogue.
+D40 documents search limits and practice scoring.
+2026-12-14

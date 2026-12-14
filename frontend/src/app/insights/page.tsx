@@ -222,7 +222,7 @@ export default function InsightsPage() {
             <option value="">All platforms</option>{[...new Set(games.map(g=>g.site))].map(s=><option key={s}>{s}</option>)}
           </select>
           <select aria-label="Format" value={format} onChange={e=>setFormat(e.target.value)}>
-            <option value="">All formats</option>{filters.map(f=><option key={f}>{f}</option>)}
+            <option value="">All formats in these games</option>{filters.map(f=><option key={f}>{f}</option>)}
           </select>
         </div>
       </div>

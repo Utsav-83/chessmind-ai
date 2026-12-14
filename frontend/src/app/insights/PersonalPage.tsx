@@ -11,6 +11,9 @@ export function PersonalPage(){
   const [active,setActive]=useState<PersonalPuzzle>();
   const [deck,setDeck]=useState<Deck>();
   const [progress,setProgress]=useState<Progress>({});
+  const [themes,setThemes]=useState<string[]>([]);
+  const related=themes.find(t=>["fork","pin","mate_in_n","back_rank_mate","hanging_piece"].includes(t))
+    ??(themes.some(t=>t.includes("mate")||t==="king_safety")?"mate_in_n":undefined);
   const [warning,setWarning]=useState("");
   useEffect(()=>{
     try {
@@ -45,9 +48,15 @@ export function PersonalPage(){
     {warning && <p role="alert">{warning}</p>}
     {active && deck ? <>
       <p className="mt-3 text-muted">{source?.username} · {deck.puzzles.filter(p=>progress[p.key]).length} of {deck.puzzles.length} attempted</p>
-      <PersonalBoard id={source!.id} key={active.key} puzzle={active} finish={finish} next={()=>start(deck)}/>
+      <PersonalBoard id={source!.id} key={active.key} puzzle={active} finish={finish} onTheme={setThemes} nextLabel={deck.puzzles.some(p=>p.key!==active.key&&(!progress[p.key]||progress[p.key].due<=Date.now()))?"Next puzzle":"See more practice"} next={()=>start(deck)}/>
     </>:<>
       {due>0 && <p role="status" className="mt-4">Caught up! Next review {new Date(due).toLocaleString()}.</p>}
+      {due>0&&<section className="mt-4 rounded-card bg-card border border-line p-5">
+        <h2 className="font-semibold">Keep practising</h2>
+        <p className="my-2">Try another position or replay a decision from your own games.</p>
+        <Link className="text-accent mr-5" href={related?"/puzzles?theme="+related:"/puzzles"}>{related?"Practise "+related.replaceAll("_"," "):"Try mixed tactics"} →</Link>
+        {source&&<Link className="text-accent" href={"/train?review="+source.id}>Train this review →</Link>}
+      </section>}
       {source ? <PersonalTraining {...source} onPlay={start}/>:
         source===null && <p className="my-5">Complete a new Stockfish analysis in Player Insights to generate puzzles from your own games.</p>}
       <p className="my-3 text-sm text-muted">Missed and assisted puzzles return after 10 minutes. Independent solves return after 1, 3, 7 and 14 days with your saved review.</p>

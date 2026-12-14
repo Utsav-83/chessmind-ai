@@ -268,7 +268,7 @@ input::placeholder { color: var(--text-muted); opacity: .8; }
 }
 .auth-art::before { mask-image: none; background-size: 158px 158px; }
 .auth-art > div { max-width: 65%; height: auto !important; transform: rotate(-9deg); filter: drop-shadow(0 16px 8px #182b1e55); }
-@media (max-width: 1040px) {
+@media (max-width: 1150px) {
   .container-row { flex-wrap: wrap; padding: 12px 0; }
   .site-header nav { order: 3; width: 100%; justify-content: space-between; }
   .site-header nav a { justify-content: center; flex: 1 1 auto; text-align: center; }

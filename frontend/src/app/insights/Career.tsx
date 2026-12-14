@@ -195,7 +195,7 @@ function Report({games,lichess}:{games:Game[];lichess:boolean}) {
         {selected.length>0 && " · Rated and casual"}</small></div>
         <div className="pi-actions">
           <select aria-label="Career format" value={format} onChange={e=>{setFormat(e.target.value);setPage(0);}}>
-            <option value="">All formats</option>{formats.map(([f])=><option key={f}>{f}</option>)}
+            <option value="">All formats in these games</option>{formats.map(([f])=><option key={f}>{f}</option>)}
           </select>
           <select aria-label="Career color" value={color} onChange={e=>{setColor(e.target.value);setPage(0);}}>
             <option value="">Both colors</option><option>White</option><option>Black</option>

@@ -1,5 +1,8 @@
 "use client";
 import {ChessLoader} from "../../../components/ChessLoader";
+import {mockedDomains} from "../../../mocks/config";
+import {reviewBatch} from "../../../components/puzzles/evaluate";
+import {describe,respond} from "../../../components/analysis/review";
 import { gameTitle } from "../../../lib/playable-games";
 import { ReplayBoard } from "../../../components/analysis/ReplayBoard";
 import { useParams } from "next/navigation";
@@ -26,6 +29,14 @@ export default function GameDetailPage() {
 }
 
 function GameReplay({ id }: { id: string }) {
+  const local=mockedDomains.includes("analysis");
+  const [arrows,setArrows]=useState(false);
+  useEffect(()=>{try{setArrows(sessionStorage.getItem("game.arrows:"+id)==="yes");}catch{ /* Page state still works. */ }},[id]);
+  function toggleArrows(enabled:boolean){
+    setArrows(enabled);setHintPly(null);
+    try{sessionStorage.setItem("game.arrows:"+id,enabled?"yes":"no");}catch{ /* Optional. */ }
+  }
+  const [progress,setProgress]=useState(0);
   const [hintPly, setHintPly] = useState<number | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [game, setGame] = useState<Game | null>(null);
@@ -74,9 +85,17 @@ function GameReplay({ id }: { id: string }) {
     }
   }, [id]);
 
+  const cacheKey="chessmind.report.v2:"+id;
   useEffect(() => {
-    void loadReport();
-  }, [loadReport]);
+    if(!local){void loadReport();return;}
+    if(!game?.moves?.length)return;
+    try{
+      const rows:PositionAnalysis[]=JSON.parse(sessionStorage.getItem(cacheKey)??"[]");
+      if(rows.length===game.moves.length&&rows.every((row,i)=>row.played_move===game.moves![i].uci&&row.fen.split(" ").slice(0,3).join(" ")===game.moves![i].fen_before.split(" ").slice(0,3).join(" "))){
+        setPositions(rows);setReportReady(true);
+      }
+    }catch{setJobError("Could not restore this report. Start a fresh analysis.");}
+  }, [loadReport,local,game,cacheKey]);
 
   useEffect(() => {
     if (!job || job.status === "completed" || job.status === "failed" || job.status === "cancelled") return;
@@ -97,6 +116,21 @@ function GameReplay({ id }: { id: string }) {
     setStarting(true);
     setJobError("");
     try {
+      if(local){
+        setProgress(0);
+        const all:PositionAnalysis[]=[];
+        const uci=moves.map(m=>m.uci);
+        for(let i=0;i<moves.length;i+=16){
+          const batch=await reviewBatch(moves[0].fen_before,uci,i);
+          if(batch.length!==Math.min(16,moves.length-i))throw Error("Incomplete engine result");
+          all.push(...batch.map(row=>({...row,id:crypto.randomUUID(),game_id:id})));
+          setProgress(all.length);
+        }
+        setPositions(all);setReportReady(true);
+        setPly([...all].sort((a,b)=>(b.eval_loss??0)-(a.eval_loss??0))[0]?.ply??0);
+        try{sessionStorage.setItem(cacheKey,JSON.stringify(all));}catch{setJobError("Report is available until you leave. Browser storage is full.");}
+        return;
+      }
       const created = await api<Job>(`/api/v1/games/${id}/analysis`, { method: "POST", body: JSON.stringify({ depth: 16, multipv: 1 }) });
       setJob(created);
       setReportReady(false);
@@ -204,7 +238,7 @@ function GameReplay({ id }: { id: string }) {
             {starting ? "Starting…" : "Start analysis"}
           </button>
         )}
-        {starting && !running && <ChessLoader label="Starting analysis…"/>}
+        {starting && !running && <div data-testid="analysis-progress"><ChessLoader label={local?"Stockfish · "+progress+" of "+moves.length+" moves checked":"Starting analysis…"} completed={progress} total={moves.length}/></div>}
         {generating && <ChessLoader label="Generating puzzles…"/>}
       {running && (
           <div data-testid="analysis-progress">
@@ -256,6 +290,8 @@ function GameReplay({ id }: { id: string }) {
         <div className="min-w-0">
           <ReplayBoard
             key={ply}
+            arrows={arrows} toggleArrows={toggleArrows}
+            nextPosition={local?positions.find(p=>p.ply===ply+1):undefined}
             fen={fen}
             position={selectedPosition}
             recordedMove={moves[ply - 1]?.uci}
@@ -324,18 +360,35 @@ function GameReplay({ id }: { id: string }) {
         </div>
       </div>
 
-      {moves.length > 0 && <MoveTutor move={moves.find(m=>m.ply===ply)}/>}
+      {moves.length > 0 && <MoveTutor positions={positions} move={moves.find(m=>m.ply===ply)}/>}
 
       {reportReady && positions.length > 0 && (
         <div className="mt-8 grid gap-6">
           <EvalGraph positions={positions} selectedPly={ply} onSelectPly={setPly} />
           <AnalysisReport positions={positions} job={job} selectedPly={ply} onSelectPly={setPly} />
-          <div className="grid gap-6 lg:grid-cols-2">
+          {local?<ReportQuestions positions={positions} ply={ply} jump={setPly}/>:<div className="grid gap-6 lg:grid-cols-2">
             <ExplanationPanel gameId={id} positions={positions} selectedPly={ply} onSelectPly={setPly} />
             <CoachPanel gameId={id} positions={positions} onSelectPly={setPly} />
-          </div>
+          </div>}
         </div>
       )}
     </>
   );
+}
+
+function ReportQuestions({positions,ply,jump}:{positions:PositionAnalysis[];ply:number;jump:(n:number)=>void}){
+  const selected=positions.find(p=>p.ply===ply);
+  const [q,setQ]=useState("");
+  const [reply,setReply]=useState<ReturnType<typeof respond>>();
+  return <section data-testid="explanation-panel" className="rounded-card border border-line bg-card p-5 space-y-3">
+    <h2 className="text-lg font-semibold">Coaching interpretation</h2>
+    <p data-testid="explanation-detail">{selected?describe(selected):"Select a move for a Stockfish explanation."}</p>
+    <h2 className="text-lg font-semibold">Game coach</h2>
+    <p className="text-sm text-muted">Ask about mistakes by color, a move number or the biggest swing.</p>
+    <form className="flex gap-2" onSubmit={e=>{e.preventDefault();setReply(respond(positions,q,ply));}}>
+      <input aria-label="Coach question" className="min-w-0 flex-1 rounded-control bg-raised p-3" value={q} onChange={e=>setQ(e.target.value)}/>
+      <button data-testid="coach-ask" disabled={!q.trim()}>Ask</button>
+    </form>
+    {reply&&<div role="status"><p data-testid={!reply.text.startsWith("Missing:")?"coach-answer":"coach-insufficient"}>{reply.text}</p>{reply.ply&&<button data-testid={"coach-reference-"+reply.ply} className="text-accent" onClick={()=>jump(reply.ply!)}>Show move {Math.ceil(reply.ply/2)}</button>}</div>}
+  </section>;
 }

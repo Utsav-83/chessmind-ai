@@ -55,10 +55,13 @@ test("FR-04/FR-08 start analysis, see progress, open report, click blunder graph
 test("FR-04 failure then retry recovers the report", async ({ page }) => {
   await registerFresh(page);
   await uploadAndOpen(page, failPgn, "fail.pgn");
-
-  await page.getByTestId("start-analysis").click();
-  await expect(page.getByTestId("analysis-failure")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("analysis-failure")).toContainText("MOCK_ENGINE_CRASH");
+  await page.context().setOffline(true);
+  try{
+    await page.getByTestId("start-analysis").click();
+    await expect(page.getByTestId("analysis-failure")).toContainText("Analysis could not be started",{timeout:15000});
+  }finally{
+    await page.context().setOffline(false);
+  }
 
   await page.getByTestId("retry-analysis").click();
   await expect(page.getByTestId("analysis-report")).toBeVisible({ timeout: 15_000 });

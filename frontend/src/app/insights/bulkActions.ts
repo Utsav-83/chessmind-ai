@@ -8,6 +8,7 @@ import {execFile} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {resolve} from "node:path";
 import {historyStore} from "./historyStore";
+import {point} from "./progress";
 import type {PracticeDay as Day} from "./progress";
 import {record} from "./personal";
 import {cookies,headers} from "next/headers";
@@ -252,13 +253,14 @@ export async function personalDeck(id:string,advance=false):Promise<Deck> {
   return deck;
 }
 
-export async function puzzleMove(id:string,key:string,history:string[],action:string,level=0) {
+export async function puzzleMove(id:string,key:string,history:string[],action:string,level=0,practiceOnly=false) {
   const entry=await owned(id);
   if(!entry || !Array.isArray(history)) return null;
   const puzzle=entry.training?.deck.puzzles.find(p=>p.key===key);
   if(!puzzle) return null;
   entry.touched=Date.now();
   const result=answer(puzzle,history,action,level);
+  if(practiceOnly) return result;
   const assisted=entry.assisted??=new Set<string>();
   if(result.kind==="hint" || result.kind==="wrong") assisted.add(key);
   if(result.kind==="done"){
@@ -391,4 +393,31 @@ export async function getRepertoire(id:string,restore=false):Promise<OpeningRepo
   } catch {
     return report("Could not restore opening moves. Check the archive and try again.");
   } finally {entry.restoring=false;}
+}
+
+export async function trainingSource(id:string){
+  const entry=await owned(id);
+  if(!entry || entry.job.state!=="complete") return null;
+  const rows=entry.job.results;
+  const candidates=queue(rows).slice(0,150).map(({fen,played,game,number,loss,missed})=>({
+    fen,played,number,loss,missed,key:game.id+"-"+number,opponent:game.opponent,color:game.color
+  }));
+  const deck=await getDeck(id,false,entry);
+  const games=rows.filter(r=>r.game.standard).map(r=>({...point(r),clock:r.game.result==="loss"&&!!r.game.timeout}));
+  return {games,candidates,openings:openingRows(rows).filter(r=>r.moves.length),
+    deck:publicDeck(deck),provider:aiProvider(),profile:snapshot(id,entry.job,0).profile};
+}
+
+export type Trial={played:string;best:string;reply:string;fen:string;end:string;loss:number;
+  missed:boolean;good:boolean;line:string;continuation:string;label:string};
+export async function trainMove(fen:string,action:string,target=""){
+  if(typeof fen!=="string" || fen.length>100 || typeof action!=="string" ||
+    !/^(hint[123]|[a-h][1-8][a-h][1-8][qrbn]?)$/.test(action) || typeof target!=="string" ||
+    target.length>12 || !await owner()) return {error:"Choose a legal move."};
+  if(checkingMoves>=2) return {error:"Stockfish is busy. Try again shortly."};
+  checkingMoves++;
+  try{
+    return await worker<Trial|{hint:string;arrow?:string}>("train",{fen,action,target},
+      result=>"hint" in result?typeof result.hint==="string":typeof result.fen==="string");
+  }finally{checkingMoves--;}
 }

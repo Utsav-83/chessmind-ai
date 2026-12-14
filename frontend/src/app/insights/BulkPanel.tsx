@@ -7,6 +7,7 @@ import {ReviewCoach} from "./ReviewCoach";
 import {PersonalTraining} from "./PersonalTraining";
 import {StyleReport} from "./StyleReport";
 import {ProgressPanel} from "./ProgressPanel";
+import Link from "next/link";
 import {Cpu} from "lucide-react";
 import {controlBatch,startBatch} from "./bulkActions";
 import {DEFAULT_COUNT,estimatedAccuracy,pageSize,validateOptions,type Snapshot} from "./batch";
@@ -159,6 +160,7 @@ export function BulkPanel({platform,username}:Player) {
           <small>{job.current}{job.options.from || job.options.to ? " · "+(job.options.from||"Start")+" to "+(job.options.to||"today"):""}</small>
         </div>
         <div className="pi-actions">
+          {job.state==="complete" && !!job.completed && <Link className="pi-link" href={"/train?review="+job.id}>Train this review →</Link>}
           {finished && !!job.completed && <a className="pi-link" href="#review-progress">View progress ↓</a>}
           {job.state==="running" && <button disabled={pending} onClick={()=>void update(job.id,"pause",job.page)}>Pause analysis</button>}
           {(job.state==="paused" || job.state==="failed") && <button disabled={pending} onClick={()=>void update(job.id,"resume",job.page)}>

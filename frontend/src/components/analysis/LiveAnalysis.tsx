@@ -6,13 +6,22 @@ import { useEffect, useState } from "react";
 import { formatEval } from "./EvalBar";
 import { evaluatePosition, type EngineLine } from "../puzzles/evaluate";
 
-export function useLiveAnalysis(board: Chess, enabled = true) {
+const recent=new Map<string,EngineLine[]>();
+const pending=new Map<string,Promise<EngineLine[]>>();
+function analyse(fen:string){
+  const running=pending.get(fen);
+  if(running)return running;
+  const request=evaluatePosition(fen).catch(()=>[]).finally(()=>pending.delete(fen));
+  pending.set(fen,request);
+  return request;
+}
+export function useLiveAnalysis(board: Chess, enabled = true, saved?:EngineLine) {
   const fen = board.fen();
   const over = board.isGameOver();
   const [result, setResult] = useState<{ fen: string; lines: EngineLine[] }>();
   const [arrow, setArrow] = useState(false);
   const [retry, setRetry] = useState(0);
-  const lines = result?.fen === fen ? result.lines : undefined;
+  const lines = saved?[saved]:result?.fen === fen ? result.lines : recent.get(fen);
   const best = lines?.[0];
   // D17: terminal positions have a known result, so skip the engine.
   const terminalScore = board.isCheckmate() ? (board.turn() === "w" ? -10000 : 10000) : 0;
@@ -21,17 +30,21 @@ export function useLiveAnalysis(board: Chess, enabled = true) {
     : best?.score;
 
   useEffect(() => {
-    if (over || !enabled) return;
+    if (over || !enabled || saved || recent.has(fen)) return;
     let current = true;
     const timer = setTimeout(async () => {
-      const lines = await evaluatePosition(fen).catch(() => []);
+      const lines = await analyse(fen);
+      if(lines.length){
+        if(recent.size>=256) recent.delete(recent.keys().next().value!);
+        recent.set(fen,lines);
+      }
       if (current) setResult({ fen, lines });
-    }, 250);
+    }, 75);
     return () => { current = false; clearTimeout(timer); };
-  }, [fen, over, retry, enabled]);
+  }, [fen, over, retry, enabled,saved]);
 
   return {
-    lines, best, evaluation, over, arrow, setArrow,
+    lines, best, evaluation, over, arrow, setArrow:(value:boolean)=>setArrow(value),
     retry: () => { setResult(undefined); setRetry(value => value + 1); },
   };
 }

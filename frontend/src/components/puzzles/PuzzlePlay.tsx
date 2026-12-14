@@ -1,4 +1,5 @@
 "use client";
+import {useAuth} from "../../auth/context";
 import {ChessLoader} from "../ChessLoader";
 import Link from "next/link";
 import { PuzzleReview } from "./PuzzleReview";
@@ -63,6 +64,18 @@ export function buildSanFromSolution(fen: string, solverMoves: string[], engineR
 }
 
 export function PuzzlesPage() {
+  const {user}=useAuth();
+  const key="chessmind.tactics.v1:"+user?.id;
+  const [scores,setScores]=useState<boolean[]>([]);
+  const assisted=useRef(false);
+  const seen=useRef<string[]>([]);
+  const percent=scores.length?Math.round(scores.filter(Boolean).length*100/scores.length):0;
+  const band=scores.length<5?"Calibrating":percent>=80?"Consistent":percent>=50?"Developing":"Building fundamentals";
+  const store=useCallback((next:boolean[])=>{
+    setScores(next);
+    try{localStorage.setItem(key,JSON.stringify({seen:seen.current,scores:next}));}
+    catch{ /* The current tab still tracks results. */ }
+  },[key]);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -94,11 +107,15 @@ export function PuzzlesPage() {
     return fen.split(" ")[1] === "b" ? "black" : "white";
   }, [fen]);
 
-  const loadPuzzle = useCallback(async (theme?: string) => {
+  const loadPuzzle = useCallback(async (theme?: string,prior=scores) => {
     setLoading(true);
     try {
       const themeQuery = theme && mockedDomains.includes("puzzles") ? `?theme=${encodeURIComponent(theme)}` : "";
-      const next = await api<Puzzle>(`/api/v1/puzzles/next${themeQuery}`);
+      const next = await api<Puzzle>(`/api/v1/puzzles/next${themeQuery}`,
+        mockedDomains.includes("puzzles")&&seen.current.length?{headers:{"x-practice-history":seen.current.join(",")}}:{});
+      assisted.current=false;
+      seen.current=[...seen.current.filter(id=>id!==next.id),next.id].slice(-100);
+      try{localStorage.setItem(key,JSON.stringify({seen:seen.current,scores:prior}));}catch{ /* Storage optional. */ }
       setReview(false);
       setPuzzle(next);
       setFen(next.fen);
@@ -125,7 +142,7 @@ export function PuzzlesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [key,scores]);
 
   const loadFollowing = useCallback(() => {
     void loadPuzzle();
@@ -134,11 +151,17 @@ export function PuzzlesPage() {
   useEffect(() => {
     if (initialLoad.current) return;
     initialLoad.current = true;
+    let prior:boolean[]=[];
+    try{
+      const saved=JSON.parse(localStorage.getItem(key)??"{}");
+      if(Array.isArray(saved.seen))seen.current=saved.seen;
+      if(Array.isArray(saved.scores)){prior=saved.scores;setScores(prior);}
+    }catch{ /* Start a fresh session. */ }
     const theme = mockedDomains.includes("puzzles")
       ? new URLSearchParams(window.location.search).get("theme") ?? undefined
       : undefined;
-    void loadPuzzle(theme);
-  }, [loadPuzzle]);
+    void loadPuzzle(theme,prior);
+  }, [loadPuzzle,key]);
 
   useEffect(() => {
     if (startedAt.current == null || phase !== "playing") return;
@@ -173,6 +196,9 @@ export function PuzzlesPage() {
         setLastAttempt({...attempt, duration_ms: attempt.duration_ms ?? submittedMs});
         const serverStatus = attempt.status ?? (attempt.is_correct ? "correct" : "incorrect");
 
+        if(serverStatus==="incorrect")assisted.current=true;
+        if(serverStatus==="correct"||serverStatus==="gave_up")
+          store([...scores,serverStatus==="correct"&&!assisted.current&&!hintCount&&!attempt.hints_used].slice(-20));
         if (serverStatus === "correct") {
           const sol = (attempt.solution_json as { solver_moves?: string[]; engine_replies?: Record<string, string> } | undefined);
           const sanMoves = buildSanFromSolution(puzzle.fen, sol?.solver_moves ?? [], sol?.engine_replies ?? {});
@@ -246,7 +272,7 @@ export function PuzzlesPage() {
         setRemainingHints(null);
       }
     },
-    [fen, hintCount, puzzle],
+    [fen, hintCount, puzzle,scores,store],
   );
 
   function tryMove(uci: string): boolean {
@@ -355,7 +381,9 @@ export function PuzzlesPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-4xl font-bold">Puzzles</h1>
+        <div><h1 className="text-4xl font-bold">Puzzles</h1>
+        <p className="text-sm text-muted mt-2">{band} · {scores.length?percent+"% independent in the last "+scores.length:"Complete five puzzles to see your level"}</p>
+        <p className="text-xs text-muted">Practice level uses up to 20 recent results on this browser. Hints, retries and reveals count as assisted.</p></div>
         <Link href="/puzzles?personal=1" className="rounded-control border border-line px-4 py-2 hover:bg-raised">My game puzzles →</Link>
       </div>
 

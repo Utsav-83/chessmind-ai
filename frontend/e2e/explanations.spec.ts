@@ -36,32 +36,17 @@ async function uploadAnalyze(page: import("@playwright/test").Page, contents: st
   await page.getByTestId("start-analysis").click();
   await expect(page.getByTestId("analysis-report")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("explanation-panel")).toBeVisible();
-  await expect(page.getByTestId("explanation-item-valid")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("explanation-detail")).toBeVisible();
 }
 
-test("FR-07/NFR-09 each validation status renders; Retry on failed works", async ({ page }) => {
+test("FR-07/NFR-09 locally checked explanation follows the selected position without simulated timeouts",async({page})=>{
   await registerFresh(page);
-  await uploadAnalyze(page, foolMatePgn, "statuses.pgn");
-
-  await expect(page.getByTestId("explanation-item-valid")).toBeVisible();
-  await expect(page.getByTestId("explanation-item-regenerated")).toBeVisible();
-  await expect(page.getByTestId("explanation-item-failed")).toBeVisible();
-  await expect(page.getByTestId("explanation-item-fallback")).toBeVisible();
-
-  await page.getByTestId("explanation-item-failed").click();
-  await expect(page.getByTestId("explanation-status-failed")).toBeVisible();
-  await expect(page.getByTestId("explanation-trace")).toContainText("failed");
-  await expect(page.getByTestId("explanation-engine-facts")).toBeVisible();
-  await expect(page.getByTestId("explanation-coaching")).toBeVisible();
-
-  await page.getByTestId("retry-explanation").click();
-  await expect(page.getByTestId("explanation-status-regenerated")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId("explanation-item-failed")).toHaveCount(0);
-  await expect(page.getByTestId("explanation-trace")).toContainText("regenerated");
-
-  await page.getByTestId("explanation-item-fallback").click();
-  await expect(page.getByTestId("fallback-template-mark")).toBeVisible();
-  await expect(page.getByTestId("explanation-status-fallback")).toBeVisible();
+  await uploadAnalyze(page,foolMatePgn,"local.pgn");
+  await page.locator('button[data-ply="3"]').click();
+  await expect(page.getByTestId("explanation-detail")).toContainText("White g4");
+  await page.locator('button[data-ply="4"]').click();
+  await expect(page.getByTestId("explanation-detail")).toContainText("Black Qh4#");
+  await expect(page.getByText(/MOCK_LLM_TIMEOUT/)).toHaveCount(0);
 });
 
 test("FR-17 coach reference jumps the board; out-of-scope shows insufficient evidence", async ({ page }) => {
@@ -86,7 +71,7 @@ test("FR-17 coach reference jumps the board; out-of-scope shows insufficient evi
 test("NFR-10 axe-core reports no critical or serious violations with explanations open", async ({ page }) => {
   await registerFresh(page);
   await uploadAnalyze(page, foolMatePgn, "axe-explain.pgn");
-  await page.getByTestId("explanation-item-failed").click();
+  await page.locator('button[data-ply="3"]').click();
   await expect(page.getByTestId("explanation-detail")).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();

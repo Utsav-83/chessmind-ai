@@ -22,6 +22,7 @@ export interface ChessBoardProps {
   viewOnly?: boolean;
   theme?: BoardTheme;
   lastMove?: { from: string; to: string } | null;
+  mistakeArrow?:boolean;
   bestMoveArrow?: { from: string; to: string } | null;
   showBestMoveArrow?: boolean;
   onMove?: (from: string, to: string, promotion?: string) => void;
@@ -36,6 +37,7 @@ export function ChessBoard({
   viewOnly = false,
   theme = 'brown',
   lastMove,
+  mistakeArrow=false,
   bestMoveArrow,
   showBestMoveArrow = false,
   onMove,
@@ -250,7 +252,7 @@ export function ChessBoard({
         )}
       </div>
 
-      {arrow && !drag && <ArrowOverlay from={arrow.from} to={arrow.to} orientation={orientation} />}
+      {arrow && !drag && <ArrowOverlay mistake={mistakeArrow} from={arrow.from} to={arrow.to} orientation={orientation} />}
 
       {drag && (
         <div data-testid="drag-piece" aria-hidden="true"
@@ -294,14 +296,16 @@ export function ChessBoard({
 }
 
 function ArrowOverlay({
-  from,
+  mistake,from,
   to,
   orientation,
 }: {
   from: string;
   to: string;
   orientation: 'white' | 'black';
+  mistake:boolean;
 }) {
+  const color=mistake?'#dc2626':'#81B64C';
   const squareToXY = (sq: string) => {
     const file = FILES.indexOf(sq[0]);
     const rank = Number(sq[1]);
@@ -322,8 +326,8 @@ function ArrowOverlay({
   return (
     <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full">
       <defs>
-        <marker id="arrowhead" markerWidth="4" markerHeight="3" refX="2.8" refY="1.5" orient="auto">
-          <polygon points="0 0, 4 1.5, 0 3" fill="#81B64C" />
+        <marker id={mistake?"mistake-arrow":"arrowhead"} markerWidth="4" markerHeight="3" refX="2.8" refY="1.5" orient="auto">
+          <polygon points="0 0, 4 1.5, 0 3" fill={color} />
         </marker>
       </defs>
       <line
@@ -331,9 +335,9 @@ function ArrowOverlay({
         y1={start.y}
         x2={end.x}
         y2={end.y}
-        stroke="#81B64C"
+        stroke={color}
         strokeWidth={1.8}
-        markerEnd="url(#arrowhead)"
+        markerEnd={mistake?"url(#mistake-arrow)":"url(#arrowhead)"}
         opacity={0.8}
       />
     </svg>

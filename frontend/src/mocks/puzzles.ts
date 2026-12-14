@@ -808,11 +808,21 @@ export function nextPuzzle(offset = 0): Puzzle {
   const index = ((offset % published.length) + published.length) % published.length;
   const pick = published[index];
   hintCounts.set(pick.puzzle.id, 0);
+  themeGiven.delete(pick.puzzle.id);
+  for(const key of moveHintLevels.keys())if(key.startsWith(pick.puzzle.id+":"))moveHintLevels.delete(key);
   return stripSolution(pick.puzzle);
 }
 
 let puzzleCursor = 0;
 let lastPuzzleId: string | null = null;
+
+import {choosePuzzle} from "../lib/puzzle-order";
+export function nextUnseen(seen:string[],theme:string|null){
+  const eligible=published.filter(item=>!theme||item.puzzle.theme===theme);
+  const id=choosePuzzle(eligible.map(item=>item.puzzle.id),seen);
+  if(!id)return null;
+  return nextPuzzle(published.findIndex(item=>item.puzzle.id===id));
+}
 
 export function nextPuzzleSequential(): Puzzle {
   if (published.length === 0) throw new Error("No verified mock puzzles are available");

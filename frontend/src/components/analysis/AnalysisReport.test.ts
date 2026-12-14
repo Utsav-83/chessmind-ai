@@ -9,7 +9,7 @@ function position(overrides: Partial<PositionAnalysis>): PositionAnalysis {
     id: "00000000-0000-0000-0000-000000000000",
     game_id: "00000000-0000-0000-0000-000000000001",
     ply: 1,
-    fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+    fen: overrides.ply===2?"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
     played_move: "e2e4",
     eval_before: { perspective: "white", cp: 0 },
     eval_after: { perspective: "white", cp: 20 },
