@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../components/ChessLoader";
 import { useEffect, useState } from "react";
 import { mockedDomains } from "./config";
 
@@ -17,7 +18,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, []);
   // Don't render children until MSW is ready to intercept requests
-  if (!ready) return <div className="p-8">Loading…</div>;
+  if (!ready) return <ChessLoader label="Loading…"/>;
   const badge = mockedDomains.length > 0 ? (
     <aside className="bg-warning/10 px-4 py-1 text-center text-xs font-medium text-warning">
       MOCK DATA: {mockedDomains.join(", ")}

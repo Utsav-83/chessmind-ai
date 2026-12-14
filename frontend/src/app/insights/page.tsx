@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, Printer, Grid2X2, ChartNoAxesCombined, BookOpen, Target, CalendarDays, Swords, GraduationCap, Sparkles } from "lucide-react";
 import { mockedDomains } from "../../mocks/config";
@@ -179,7 +180,7 @@ export default function InsightsPage() {
         <button className="pi-primary" disabled={searching}><Search size={16}/>{searching?"Searching…":"Search live"}</button>
         {match && <button type="button" disabled={searching} onClick={showLibrary}>View selected games</button>}
       </form>
-      {searching && <p role="status">Checking {platforms[site]}…</p>}
+      {searching && <ChessLoader label={"Checking "+platforms[site]+"…"}/>}
       {lookupError && <p role="alert">{lookupError}</p>}
     </section>}
     {live && <>{live.checked>0 && <PlayerResult player={live}/>}
@@ -191,7 +192,7 @@ export default function InsightsPage() {
       }}>Link & sync games</button>
       <small>This imports up to 500 games into your library.</small>
     </section>}
-    {busy&&<p role="status">{busy}</p>}
+    {busy&&<ChessLoader label={busy}/>}
     {error&&<div className="pi-actions"><span role="alert">{error}</span><button onClick={()=>void load(account)}>Reload library</button></div>}
     {!search && <>
     {!demo&&accounts.length>0&&<section><div className="pi-actions">

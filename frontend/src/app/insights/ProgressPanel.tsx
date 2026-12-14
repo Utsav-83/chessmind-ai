@@ -1,5 +1,6 @@
 "use client";
 
+import {ChessLoader} from "../../components/ChessLoader";
 import {useEffect,useState} from "react";
 import {TrendingUp} from "lucide-react";
 import {changeGoal,progressReport,setPractice} from "./bulkActions";
@@ -34,8 +35,8 @@ function Trend({title,values,suffix=""}:{title:string;values:{time:number;y:numb
   </section>;
 }
 
-type Props={id:string;profile?:Profile;base?:string};
-export function ProgressPanel({id,profile,base}:Props) {
+type Props={provider?:string;id:string;profile?:Profile;base?:string};
+export function ProgressPanel({provider,id,profile,base}:Props) {
   const [data,setData]=useState<Report>();
   const [format,setFormat]=useState("");
   const [error,setError]=useState("");
@@ -58,8 +59,8 @@ export function ProgressPanel({id,profile,base}:Props) {
     }
   },[data]);
   const alert=error && <div className="pi-actions" role="alert">{error}<button onClick={()=>setRetry(n=>n+1)}>Reload progress</button></div>;
-  if(!data) return <>{alert||<p>Loading progress…</p>}
-    {error && profile && <PracticePlan id={id} profile={profile} base={base??""}/>}</>;
+  if(!data) return <>{alert||<ChessLoader label="Loading progress…"/>}
+    {error && profile && <PracticePlan provider={provider} id={id} profile={profile} base={base??""}/>}</>;
   const {games,training,reviews}=data;
   const formats=[...new Set(games.map(g=>g.format))];
   const selected=format||formats[0];
@@ -129,6 +130,6 @@ export function ProgressPanel({id,profile,base}:Props) {
         {!training.attempts.length && !Object.keys(training.days).length && <p>No practice recorded yet. Start with a puzzle or the practice plan below.</p>}
       </details>
     </section>
-    {profile && <PracticePlan key={id} id={id} profile={profile} base={base??""} initial={checks} schedule={training.plans?.[id]} onDay={checkDay}/>}
+    {profile && <PracticePlan provider={provider} key={id} id={id} profile={profile} base={base??""} initial={checks} schedule={training.plans?.[id]} onDay={checkDay}/>}
   </>;
 }

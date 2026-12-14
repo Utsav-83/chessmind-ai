@@ -170,3 +170,24 @@
 .insights .pi-progress details {margin-top:14px}
 .insights .pi-progress summary,.insights .pi-library summary {cursor:pointer;font-weight:600}
 @media(max-width:600px){.insights .pi-progress .pi-two {grid-template-columns:1fr}.insights .pi-progress {padding:12px}}
+
+.insights .pi-openings {min-width:0;margin-block:16px;overflow-wrap:anywhere}
+.insights .pi-openings h4 {font-size:18px;font-weight:650;margin:16px 0 6px}
+.insights .pi-openings .pi-actions {margin:12px 0}
+.insights .pi-openings .pi-row>.pi-actions {margin:0}
+.insights .pi-openings select {width:auto;max-width:100%}
+.insights .pi-openings .pi-actions button {white-space:normal}
+.insights .pi-book-list,.insights .pi-branches {display:grid;gap:6px;margin:14px 0;overflow:auto;max-height:245px}
+.insights .pi-book-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+.insights :is(.pi-book-list,.pi-branches) button {padding:12px 14px;background:var(--bg-raised);border-radius:10px;justify-content:space-between;border:1px solid var(--border);text-align:left}
+.insights :is(.pi-book-list,.pi-branches) button:hover {border-color:var(--move-best)}
+.insights .pi-book-list button[aria-pressed=true] {background:var(--soft);border-color:var(--move-best)}
+.insights .pi-book-list button span:last-child {text-align:right;flex-shrink:0}
+.insights .pi-board-pair {display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px}
+.insights .pi-explorer .pi-two {margin:16px 0;align-items:start}
+.insights .pi-explorer .pi-two>div {min-width:0}
+.insights .pi-explorer .pi-two h4 {margin-top:0}
+.insights .pi-explorer [data-testid=engine-line] {display:block;white-space:normal}
+.insights .pi-explorer label {display:flex;align-items:center}
+.insights .pi-explorer input[type=checkbox] {width:16px;height:16px}
+@media(max-width:760px){.insights .pi-openings {padding:12px}.insights .pi-book-list,.insights .pi-explorer .pi-two {grid-template-columns:minmax(0,1fr)}}

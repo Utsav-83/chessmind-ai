@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../components/ChessLoader";
 import { UploadCloud, ArrowUpRight, History } from "lucide-react";
 import { PieceSvg } from "../components/newui/board/pieces";
 import { gameTitle, playableGames } from "../lib/playable-games";
@@ -18,7 +19,7 @@ const cards = [
 ] as const;
 
 export default function HomePage() {
-  const [games, setGames] = useState<ReturnType<typeof playableGames>>([]);
+  const [games, setGames] = useState<ReturnType<typeof playableGames> | null>(null);
   const [listError, setListError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [userColor, setUserColor] = useState<"white" | "black" | "unknown">("unknown");
@@ -218,13 +219,14 @@ export default function HomePage() {
             {uploading ? "Uploading…" : "Upload"}
           </button>
         </form>
+      {uploading && <ChessLoader label="Uploading game…"/>}
       </section>
 
       <section aria-labelledby="recent-heading" className="rounded-card border border-line bg-card p-7">
         <h2 id="recent-heading" className="text-2xl font-semibold"><History aria-hidden />Recent games</h2>
         {listError && <p role="alert" className="mt-3 text-sm text-error">{listError}</p>}
         <ul className="game-list mt-4 max-h-80 overflow-y-auto" data-testid="recent-games">
-          {games.map((game) => (
+          {games?.map((game) => (
             <li key={game.id} className="rounded-card border border-line bg-card p-5">
               <Link className="font-semibold text-move-best hover:underline" href={`/games/${game.id}`}>
                 {gameTitle(game.players)}
@@ -232,7 +234,8 @@ export default function HomePage() {
               <p className="text-sm text-muted">{game.event ?? "Upload"} · {game.result ?? "—"} · {game.moveCount} {game.moveCount === 1 ? "move" : "moves"}</p>
             </li>
           ))}
-          {!listError && games.length === 0 && <li className="text-muted">No games yet.</li>}
+          {!listError && !games && <li><ChessLoader label="Loading games…"/></li>}
+          {!listError && games?.length === 0 && <li className="text-muted">No games yet.</li>}
         </ul>
         <Link href="/games" className="inline-flex items-center gap-1 mt-4 text-sm text-move-best">View all games <ArrowUpRight size={16} /></Link>
       </section>
@@ -348,7 +351,7 @@ export default function HomePage() {
             {searching ? "Searching…" : "Search"}
           </button>
         </form>
-
+        {searching && <ChessLoader label="Searching games…"/>}
         {candidates.length > 0 && (
           <div className="mt-6" data-testid="candidates-list">
             <h3 className="text-lg font-medium">{candidates.length === 1 ? "Unique match found" : "Multiple matches — choose one"}</h3>
@@ -396,7 +399,7 @@ export default function HomePage() {
                 Imported. <Link className="underline" href={`/games/${importedGame.id}`}>Open replay</Link>
               </p>
             )}
-            {importing && <p className="mt-3 text-sm text-move-best" data-testid="importing">Importing…</p>}
+            {importing && <div className="mt-3 text-sm text-move-best" data-testid="importing"><ChessLoader label="Importing…"/></div>}
             {importError && <p role="alert" className="mt-3 text-sm text-error" data-testid="import-error">{importError}</p>}
           </div>
         )}

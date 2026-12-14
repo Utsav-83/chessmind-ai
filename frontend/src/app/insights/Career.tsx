@@ -1,3 +1,4 @@
+import {ChessLoader} from "../../components/ChessLoader";
 import { useEffect, useRef, useState } from "react";
 import { advice, group, record, type Game } from "./historyData";
 import { historyPage, type PublicPlayer } from "./search";
@@ -128,6 +129,7 @@ export function Career({player,onSaved}:{player:PublicPlayer;onSaved?:()=>void})
               {status==="idle"?"Load career statistics":status==="pausing"?"Pausing…":"Resume"}</button>}
         </div>}
       </div>
+      {(status==="loading" || status==="pausing") && <ChessLoader label="Reading game archives…"/>}
       <p role="status">{status==="idle"?"Read every public game for this account. Large archives can take several minutes. Games stay out of your library."
         :status==="ready"?"Archive checked. Standard games drive your report. Variants and forfeits before play are listed separately."
         :status==="paused"?"Download paused. Keep this page open to resume.":"Reading public games… Keep this page open."}</p>

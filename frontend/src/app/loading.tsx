@@ -1,1 +1,2 @@
-export default function Loading() { return <p role="status" className="animate-pulse text-muted">Loading ChessMind…</p>; }
+import {ChessLoader} from "../components/ChessLoader";
+export default function Loading() { return <ChessLoader label="Loading ChessMind…"/>; }

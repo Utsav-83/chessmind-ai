@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../components/ChessLoader";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -31,7 +32,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     if (user && isAuthPage) router.replace("/");
   }, [ready, user, isPublic, isAuthPage, router]);
 
-  if (!ready) return <div role="status" className="p-8 text-slate-600">Loading…</div>;
+  if (!ready) return <ChessLoader label="Loading…"/>;
   if ((!user && !isPublic) || (user && isAuthPage)) {
     return <div role="status" className="p-8 text-slate-600">Redirecting…</div>;
   }

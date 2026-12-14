@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../ChessLoader";
 import { useCallback, useEffect, useState } from "react";
 import type { components } from "../../api/schema";
 import { ApiError, api } from "../../api/client";
@@ -154,6 +155,8 @@ export function ExplanationPanel({
         {selected && <StatusBadge status={selected.validation_status} />}
       </div>
 
+      <p className="mt-2 text-sm text-muted">Select a move, then <a className="text-move-best underline" href="#move-coach">explain it with NVIDIA and Stockfish</a>.</p>
+      {(generating || retrying) && <ChessLoader label="Preparing your explanation…"/>}
       {error && (
         <p role="alert" className="mt-2 text-sm text-error" data-testid="explanation-error">
           {error}

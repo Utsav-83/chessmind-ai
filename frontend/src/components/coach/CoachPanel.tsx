@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../ChessLoader";
 import { FormEvent, useRef, useState } from "react";
 import { api, streamCoach } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -80,7 +81,7 @@ export function CoachPanel({
       aria-label="Coach chat"
     >
       <h2 className="text-lg font-semibold text-primary">Coach</h2>
-      <p className="mt-1 text-sm text-muted">Ask about the selected game. Answers stay inside the verified analysis packet.</p>
+      <p className="mt-1 text-sm text-muted">Ask about the game report here. For a fresh Stockfish check and an AI exercise, use the <a className="text-move-best underline" href="#move-coach">move coach</a>.</p>
 
       <form className="mt-3 flex flex-wrap gap-2" onSubmit={onSubmit}>
         <label className="sr-only" htmlFor="coach-question">
@@ -105,6 +106,7 @@ export function CoachPanel({
           {sending ? "Asking…" : "Ask"}
         </button>
       </form>
+      {sending && <ChessLoader label="Asking your coach…"/>}
 
       {error && (
         <p role="alert" className="mt-2 text-sm text-error" data-testid="coach-error">

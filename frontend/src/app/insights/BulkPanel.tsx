@@ -1,6 +1,8 @@
 "use client";
 
+import {ChessLoader} from "../../components/ChessLoader";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {OpeningPanel} from "./OpeningPanel";
 import {ReviewCoach} from "./ReviewCoach";
 import {PersonalTraining} from "./PersonalTraining";
 import {StyleReport} from "./StyleReport";
@@ -149,7 +151,8 @@ export function BulkPanel({platform,username}:Player) {
       </div>
     </form>}
     {error && <p role="alert">{error}</p>}
-    {lost && <button type="button" onClick={()=>void update(stored(key)!,"status",0)}>Reconnect</button>}
+    {pending && !running && <ChessLoader label="Checking review…"/>}
+      {lost && <button type="button" onClick={()=>void update(stored(key)!,"status",0)}>Reconnect</button>}
     {job && <div className="pi-run">
       <div className="pi-row">
         <div role="status"><b>{titles[job.state]} · {job.completed.toLocaleString()}{target?" / "+target.toLocaleString():""} {(target??job.completed)===1?"game":"games"}</b>
@@ -164,6 +167,7 @@ export function BulkPanel({platform,username}:Player) {
         </div>
       </div>
       {running && <small>Continue browsing and reopen the review from Player Insights in this tab. Pause takes effect after the current game.</small>}
+      {running && !lost && <ChessLoader label="Stockfish review" completed={job.completed} total={target}/>}
       {running && <progress aria-label="Games analyzed" value={target?job.completed:undefined} max={target??1}/>}
       {job.error && <p role="alert">{job.error}</p>}
       {finished && !job.completed && <p>No playable standard games found. Try a wider date range.</p>}
@@ -175,10 +179,11 @@ export function BulkPanel({platform,username}:Player) {
           <section key={name}><small>{name}</small><strong>{value}</strong></section>)}</div>
         <small>{job.results[0]?.engine} · {units(job.totals.moves,"move")} reviewed · {units(job.totals.missed,"missed mate")}.
           Accuracy is estimated from average win-chance loss. Timed searches target depth 16, up to 20 for critical moves.</small>
-        {finished && <ReviewCoach key={"coach-"+job.id} id={job.id} username={username} base={base} count={job.completed}/>}
+        {finished && <OpeningPanel key={"openings-"+job.id} id={job.id} base={base}/>}
+        {finished && <ReviewCoach provider={job.provider} key={"coach-"+job.id} id={job.id} username={username} base={base} count={job.completed}/>}
         {finished && <PersonalTraining key={"puzzles-"+job.id} id={job.id} username={username}/>}
         {job.profile && <StyleReport profile={job.profile} base={base}/>}
-        {job.state==="complete" && job.profile && <ProgressPanel key={job.id} id={job.id} profile={job.profile} base={base}/>}
+        {job.state==="complete" && job.profile && <ProgressPanel provider={job.provider} key={job.id} id={job.id} profile={job.profile} base={base}/>}
         <h3>Game reviews</h3>
         {job.results.map(({game,moments,...row})=><details key={game.id}>
           <summary>vs {game.opponent} · {estimatedAccuracy(row)} accuracy

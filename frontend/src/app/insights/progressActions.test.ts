@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {historyStore} from "./historyStore";
-import {savedReviews,controlBatch,progressReport,setPractice,changeGoal,puzzleMove,personalDeck} from "./bulkActions";
+import {coachPlan,savedReviews,controlBatch,progressReport,setPractice,changeGoal,puzzleMove,personalDeck} from "./bulkActions";
 import type {Result} from "./batch";
 import type {Verified} from "./personal";
 
@@ -36,7 +36,12 @@ it("FR-16 reopens a cold report, records practice and blocks another user from r
     expect(report?.training.attempts).toMatchObject([{won:false}]);
     expect(report?.training.days[id+":0"]).toBeGreaterThan(0);
     expect(report?.training.goal).toBe(5);
+    const days=Array.from({length:7},()=>({area:"tactics" as const,exercise:"compare" as const}));
+    store.update(player,t=>{t.plans={[id]:days};});
+    vi.stubEnv("NVIDIA_API_KEY","");
+    expect(await coachPlan(id)).toEqual(days);
     auth.id="Bob";
+    expect(await coachPlan(id)).toBeNull();
     expect(await savedReviews()).toEqual([]);
     expect(await progressReport(id)).toBeNull();
     expect(await changeGoal(id,4)).toBe(false);

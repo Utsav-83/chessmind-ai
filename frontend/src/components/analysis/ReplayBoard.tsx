@@ -1,5 +1,6 @@
 "use client";
 
+import {ChessLoader} from "../ChessLoader";
 import Link from "next/link";
 import { Chess } from "chess.js";
 import { useMemo, useState } from "react";
@@ -109,6 +110,7 @@ export function ReplayBoard({ fen, position, recordedMove, preview, flipped, onF
           </>
         )}
       </div>
+      {saving && <ChessLoader label="Saving variation…"/>}
       {!preview && !analysis.over && <div className="mt-4">
         <EngineLines analysis={analysis} play={play} disabled={saving} />
         <small>Select a line to play its first move. The original game stays unchanged.</small>

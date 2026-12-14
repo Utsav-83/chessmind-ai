@@ -41,6 +41,20 @@ def parse_game(text: str) -> chess.pgn.Game | None:
         return None
 
 
+def opening_moves(game: chess.pgn.Game | None) -> list[str]:
+    """Keep only the main line through Black's tenth move from the standard start."""
+    if game is None or game.board().fen() != chess.STARTING_FEN:
+        return []
+    board = game.board()
+    moves = []
+    for move in game.mainline_moves():
+        moves.append(board.san(move))
+        board.push(move)
+        if len(moves) == 20:
+            break
+    return moves
+
+
 def analyze(engine: chess.engine.SimpleEngine, board: chess.Board, deep: bool, lines: int) -> list:
     if board.is_game_over():
         return []
@@ -93,6 +107,7 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
     board = game.board()
     turns = []
     candidates = []
+    opening_errors = []
     signals = {"choices": {"check": 0, "capture": 0, "quiet": 0}, "areas": {}, "examples": {}}
     moves = list(game.mainline_moves())
     for index, move in enumerate(moves):
@@ -108,6 +123,8 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
             observe(signals, board, move, item, chance_for_mover(item["before"], color.lower()),
                     moves[index+1] if index+1 < len(moves) else None)
             if item["missed"] or item["label"] in ("mistake", "blunder"):
+                if board.fullmove_number <= 10:
+                    opening_errors.append({key: item[key] for key in ("number", "played", "best", "line", "loss")})
                 candidates.append({"fen": board.fen(), "played": move.uci(),
                                    "chance": chance_for_mover(item["before"], color.lower()),
                                    **{k: item[k] for k in ("number", "loss", "missed", "only")}})
@@ -116,6 +133,7 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
     if not turns:
         return None
     return {"engine": engine.id["name"], "moves": len(turns), "signals": signals, "candidates": candidates,
+            "openingMoves": opening_moves(game), "openingErrors": opening_errors,
             "settings": {"depth": DEPTH, "seconds": SECONDS, "deepSeconds": DEEP_SECONDS,
                          "threads": 1, "hash": 64},
             "loss": sum(t["loss"] for t in turns),
@@ -128,6 +146,9 @@ def review(engine: chess.engine.SimpleEngine, text: str, color: str) -> dict | N
 
 if __name__ == "__main__":
     source = json.loads(sys.stdin.buffer.read())
+    if "openings" in source:
+        print(json.dumps([opening_moves(parse_game(text)) for text in source["openings"]]))
+        sys.exit(0)
     with chess.engine.SimpleEngine.popen_uci(os.environ["STOCKFISH_PATH"], timeout=10) as sf:
         sf.configure({"Threads": 1, "Hash": 64})
         print(json.dumps(review(sf, source["pgn"], source["color"])))

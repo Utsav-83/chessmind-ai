@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {personalDeck} from "./bulkActions";
@@ -46,9 +47,10 @@ export function PersonalTraining({id,username,onPlay}:{id:string;username:string
     <h3 className="text-xl font-semibold">Puzzles from your mistakes</h3>
     <p className="my-2 text-sm text-muted">Replay {username}’s missed chances. Stockfish checks three lines at depths 18 and 22 before adding a puzzle.</p>
     <p role="status">{deck?.legacy && !deck.total?"Run a fresh analysis to save the original positions.":
-      !deck?"Loading positions…":!deck.total && !error?"No qualifying mistakes in this review.":
+      !deck?(pending?"Loading positions…":""):!deck.total && !error?"No qualifying mistakes in this review.":
       count+" ready · "+deck.checked+" of "+deck.total+" positions checked"+(pending?" · Verifying…":"")}</p>
-    {!pending && !error && deck && deck.total>0 && !count && <p>No clear winning solution found in the positions checked so far.</p>}
+    {pending && <ChessLoader label="Puzzle positions checked" completed={deck?.checked} total={deck?.total}/>}
+      {!pending && !error && deck && deck.total>0 && !count && <p>No clear winning solution found in the positions checked so far.</p>}
     {error && <p role="alert">{error}</p>}
     <div className="pi-actions mt-3 flex flex-wrap gap-3">
       {!!count && deck && (onPlay?<button className="rounded-control bg-accent px-4 py-2 text-accent-text" onClick={()=>onPlay(deck)}>Start practice</button>:

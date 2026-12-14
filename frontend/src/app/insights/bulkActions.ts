@@ -1,5 +1,7 @@
 "use server";
 
+import {aiProvider,failures,requestAI,worker,type Failure} from "./aiRequests";
+import {openingRows,type OpeningRow} from "./repertoire";
 import {respond,intents,type Response as CoachResponse,type Context} from "./coach";
 import {queue,publicDeck,answer,type PrivateDeck,type Deck,type Verified} from "./personal";
 import {execFile} from "node:child_process";
@@ -18,8 +20,7 @@ import type {PublicPlayer} from "./search";
 type Platform=PublicPlayer["platform"];
 type Entry={
   training?:{positions:ReturnType<typeof queue>;deck:PrivateDeck;checking?:Promise<PrivateDeck>};
-  plan?:Promise<Day[]|null>;
-  asking?:boolean;
+  restoring?:boolean;
   saved?:boolean;
   assisted?:Set<string>;
   owner:string; username:string; platform:Platform; job:Batch; touched:number; working:boolean;
@@ -179,7 +180,7 @@ export async function startBatch(platform:Platform,username:string,options:Optio
   const entry={owner:user,username,platform,job,touched:Date.now(),working:false};
   jobs.set(id,entry);
   schedule(id,entry);
-  return snapshot(id,job,0);
+  return {...snapshot(id,job,0),provider:aiProvider()};
 }
 
 export async function controlBatch(id:string,action:"status"|"pause"|"resume"|"stop",page=0):Promise<Response> {
@@ -200,38 +201,47 @@ export async function controlBatch(id:string,action:"status"|"pause"|"resume"|"s
   try {
     archive(id,entry);
   } catch {
-    return {...snapshot(id,job,page),error:"Review available in memory only. Check server storage and reopen to retry."};
+    return {...snapshot(id,job,page),provider:aiProvider(),error:"Review available in memory only. Check server storage and reopen to retry."};
   }
-  return snapshot(id,job,page);
+  return {...snapshot(id,job,page),provider:aiProvider()};
 }
 
 
-export async function coachPlan(id:string):Promise<Day[]|null> {
+type MoveReply={answer:string;ai:boolean;exercise?:string|null;line?:string;reason?:string};
+let checkingMoves=0;
+
+export async function askMove(fen:string,move:string,question:string):Promise<MoveReply|Failure>{
+  if(typeof fen!=="string" || fen.length>100 || typeof move!=="string" || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)
+    || typeof question!=="string" || !question.trim() || question.length>400) return {error:failures.engine};
+  const user=await owner();
+  if(!user) return {error:failures.engine};
+  if(checkingMoves>=2) return {error:"The move coach is busy. Try again shortly."};
+  checkingMoves++;
+  try {
+    const topics=["best","reply","mistake","practice","other"];
+    const choice=await requestAI<{topic:string;exercise:string}>(user,"question",{question:question.trim(),topics},
+      value=>topics.includes(value.topic) && Object.hasOwn(exercises,value.exercise));
+    const result=await worker<MoveReply>("move",{fen,move,choice:"error" in choice?null:choice},
+      value=>typeof value.answer==="string" && typeof value.ai==="boolean" && typeof value.line==="string");
+    if("error" in result) return result;
+    return {...result,reason:"error" in choice?choice.error:undefined};
+  } finally {checkingMoves--;}
+}
+
+export async function coachPlan(id:string):Promise<Day[]|Failure|null> {
   const entry=await owned(id);
   if (!entry || entry.job.state!=="complete") return null;
-  if (process.env.LLM_PROVIDER?.toLowerCase()!=="openai" || !process.env.LLM_API_KEY) return null;
-  if (entry.plan) return entry.plan;
+  const saved=historyStore(entry.owner).training(entry).plans?.[id];
+  if(saved) return saved;
+  if (!aiProvider()) return {error:failures.missing};
   const profile=snapshot(id,entry.job,0).profile;
   const priorities=profile.focus.slice(0,3).map(({area,affected,eligible,confidence})=>
     ({area,affected,eligible,confidence}));
   if (!priorities.length) return null;
   const facts={games:profile.games,style:profile.style?.label,priorities};
-  entry.plan=new Promise<Day[]|null>(accept=>{
-    const child=execFile("python",["-m","app.services.practice_plan"],{
-      cwd:resolve(process.cwd(),"../backend"),timeout:20000,windowsHide:true,maxBuffer:16384,
-    },(error,stdout)=>{
-      if (error) return accept(null);
-      try {
-        const days=JSON.parse(stdout);
-        accept(Array.isArray(days) && days.length===7 ? days : null);
-      } catch {accept(null);}
-    });
-    child.stdin?.on("error",()=>accept(null));
-    child.stdin?.end(JSON.stringify(facts));
-  });
-  const plan=await entry.plan;
-  if (!plan) delete entry.plan;
-  else historyStore(entry.owner).update(entry,t=>{(t.plans??={})[id]=plan;});
+  const plan=await requestAI<Day[]>(entry.owner,"plan",facts,days=>Array.isArray(days) && days.length===7 &&
+    days.every(d=>priorities.some(p=>p.area===d.area) && Object.hasOwn(exercises,d.exercise)));
+  if (!("error" in plan)) historyStore(entry.owner).update(entry,t=>{(t.plans??={})[id]=plan;});
   return plan;
 }
 
@@ -308,24 +318,8 @@ const exercises={
   apply:"Play a practice game and mark one moment when you applied this lesson.",
 };
 type Interpretation={topic:Context["topic"];exercise:keyof typeof exercises};
-function interpretQuestion(question:string,previous?:Context) {
-  return new Promise<Interpretation|null>(accept=>{
-    const child=execFile("python",["-m","app.services.review_coach"],{
-      cwd:resolve(process.cwd(),"../backend"),timeout:20000,windowsHide:true,maxBuffer:8192,
-    },(error,stdout)=>{
-      if(error) return accept(null);
-      try {
-        const data=JSON.parse(stdout);
-        accept(data && intents.includes(data.topic) && Object.hasOwn(exercises,data.exercise)?data:null);
-      } catch {accept(null);}
-    });
-    child.stdin?.on("error",()=>accept(null));
-    child.stdin?.end(JSON.stringify({question,previous:previous?.topic,topics:intents}));
-  });
-}
-
 export async function askReview(id:string,input:string,previous?:Context,ai=false):
-Promise<(CoachResponse & {mode:"local"|"ai"|"fallback"})|{error:string}> {
+Promise<(CoachResponse & {mode:"local"|"ai"|"fallback";reason?:string})|{error:string}> {
   const entry=await owned(id);
   if(!entry || entry.job.state!=="complete") return missing;
   if(typeof input!=="string" || !input.trim() || input.length>400) return {error:"Ask a question in 400 characters or fewer."};
@@ -334,13 +328,67 @@ Promise<(CoachResponse & {mode:"local"|"ai"|"fallback"})|{error:string}> {
     (previous.number!==undefined && !Number.isSafeInteger(previous.number)))) return {error:"Clear the chat to start again."};
   entry.touched=Date.now();
   let interpretation:Interpretation|null=null;
-  if(ai===true && process.env.LLM_PROVIDER?.toLowerCase()==="openai" && process.env.LLM_API_KEY) {
-    if(entry.asking) return {error:"Wait for your previous question to finish."};
-    entry.asking=true;
-    try {interpretation=await interpretQuestion(input.trim(),previous);}
-    finally {entry.asking=false;}
-  }
+  let reason:string|undefined;
+  if(ai===true && aiProvider()) {
+    const result=await requestAI<Interpretation>(entry.owner,"question",{question:input.trim(),previous:previous?.topic,topics:intents},
+      value=>intents.includes(value.topic) && Object.hasOwn(exercises,value.exercise));
+    if("error" in result) reason=result.error;
+    else interpretation=result;
+  } else if(ai) reason=failures.missing;
   const response=respond(entry.job.results,input,previous,interpretation?.topic);
   if(interpretation && response.advice) response.advice+=" "+exercises[interpretation.exercise];
-  return {...response,mode:interpretation?"ai":ai?"fallback":"local"};
+  return {...response,reason,mode:interpretation?"ai":ai?"fallback":"local"};
+}
+
+type OpeningReport={rows:OpeningRow[];missing:number;error?:string};
+function extractLines(openings:string[]) {
+  return new Promise<string[][]>((accept,reject)=>{
+    const child=execFile("python",["-m","app.engine.bulk"],{
+      cwd:resolve(process.cwd(),"../backend"),timeout:45000,windowsHide:true,maxBuffer:262144,
+    },(error,stdout)=>{
+      if(error) return reject(error);
+      try {accept(JSON.parse(stdout));} catch {reject(new Error("Invalid opening response"));}
+    });
+    child.stdin?.on("error",reject);
+    child.stdin?.end(JSON.stringify({openings}));
+  });
+}
+
+export async function getRepertoire(id:string,restore=false):Promise<OpeningReport>{
+  const entry=await owned(id);
+  if(!entry || entry.job.state!=="complete") return {...missing,rows:[],missing:0};
+  const {job,username,platform}=entry;
+  const report=(error?:string)=>({
+    rows:openingRows(job.results),missing:job.results.filter(r=>!r.openingMoves).length,error,
+  });
+  if(!restore) return report();
+  if(entry.restoring) return report("Move recovery is already running. Try again shortly.");
+  entry.restoring=true;
+  try {
+    // Fetch only one public archive page per call. The client can stop between pages.
+    const absent=job.results.filter(r=>!r.openingMoves).sort((a,b)=>b.game.time-a.game.time);
+    if(!absent.length) return report();
+    const latest=absent[0].game.time;
+    const month=(t:number)=>new Date(t).toISOString().slice(0,7).replace("-","/");
+    const lichess=platform==="lichess";
+    const page=await readArchive(platform,username,lichess?String(latest+1):month(latest),100);
+    if("error" in page) return report(page.error);
+    const source=new Map(page.games.map(g=>[g.id,g]));
+    const oldest=page.games.at(-1)?.time??latest;
+    const targets=absent.filter(({game})=>lichess?game.time>=oldest:month(game.time)===month(latest)).slice(0,100);
+    const lines=await extractLines(targets.map(({game})=>{
+      const match=source.get(game.id);
+      return match?.color===game.color && match.time===game.time ? match.pgn??"" : "";
+    }));
+    const recovered=new Map(targets.map((r,i)=>[r.game.id,lines[i]]));
+    const results=job.results.map(r=>recovered.has(r.game.id)?{...r,openingMoves:recovered.get(r.game.id)}:r);
+    const store=historyStore(entry.owner);
+    const saved=store.read(id);
+    if(!saved) return report("Save the review before restoring moves.");
+    store.save({...saved,results});
+    job.results=results;
+    return report();
+  } catch {
+    return report("Could not restore opening moves. Check the archive and try again.");
+  } finally {entry.restoring=false;}
 }

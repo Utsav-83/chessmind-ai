@@ -11,7 +11,7 @@ it("FR-17 retries the question, shows the game source and clears chat when switc
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   const host=document.createElement("div");
   const root=createRoot(host);
-  const render=async(id:string)=>act(async()=>root.render(<ReviewCoach key={id} id={id} username="tester" base="https://lichess.org/" count={25}/>));
+  const render=async(id:string)=>act(async()=>root.render(<ReviewCoach key={id} id={id} username="tester" base="https://lichess.org/" provider="NVIDIA" count={25}/>));
   const click=async(text:string)=>act(async()=>Array.from(host.querySelectorAll("button")).find(b=>b.textContent===text)!.click());
   const api=vi.mocked(askReview);
   api.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
@@ -27,6 +27,14 @@ it("FR-17 retries the question, shows the game source and clears chat when switc
     expect(api.mock.calls[0]).toEqual(api.mock.calls[1]);
     expect(host.querySelector("a")?.href).toBe("https://lichess.org/abcd1234");
     expect(host.textContent).toContain("Tactical chances");
+    expect(host.textContent).toContain("to NVIDIA");
+    expect(api.mock.calls[0][3]).toBe(false);
+    await act(async()=>host.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    api.mockResolvedValueOnce({text:"Local advice",scope:"25 games",mode:"fallback",reason:"Rate limit reached.",
+      context:{topic:"practice",offset:0},more:false});
+    await click("What should I practise?");
+    expect(api.mock.calls.at(-1)?.[3]).toBe(true);
+    expect(host.textContent).toContain("Rate limit reached.");
     await render("two");
     expect(host.textContent).not.toContain("Tactical chances");
   } finally {await act(async()=>root.unmount());vi.unstubAllGlobals();}

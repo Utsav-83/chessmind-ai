@@ -4,7 +4,7 @@ import {coachPlan} from "./bulkActions";
 import {topics} from "./StyleReport";
 import type {Profile} from "./profile";
 
-type Days=NonNullable<Awaited<ReturnType<typeof coachPlan>>>;
+type Days=import("./progress").PracticeDay[];
 const drills={
   compare:"Write down two options. Which would you choose, and why?",
   recall:"Cover your notes and try again from memory. What did you miss the first time?",
@@ -24,7 +24,7 @@ function saved(key:string,profile:Profile):{checked:number[];ai:Days|null} {
   return {checked:[],ai:null};
 }
 
-export function PracticePlan({id,profile,base,initial,schedule,onDay}:{id:string;profile:Profile;base:string;
+export function PracticePlan({provider,id,profile,base,initial,schedule,onDay}:{provider?:string;id:string;profile:Profile;base:string;
   initial?:number[];schedule?:Days;onDay?:(index:number,checked:boolean)=>Promise<boolean>}) {
   const key="insights-week:"+id;
   const [{checked,ai},setProgress]=useState(()=>{
@@ -61,6 +61,7 @@ export function PracticePlan({id,profile,base,initial,schedule,onDay}:{id:string
     try {
       const result=await coachPlan(id);
       if (!result) throw new Error();
+      if("error" in result){setNotice(result.error+" Your Stockfish-based plan is still ready.");return;}
       save([],result);
     } catch {setNotice("AI unavailable. Your Stockfish-based plan is still ready.");}
     finally {setPending(false);}
@@ -73,9 +74,9 @@ export function PracticePlan({id,profile,base,initial,schedule,onDay}:{id:string
       Spend about ten minutes on review days. Allow extra time for practice games.</p>
     <progress value={checked.length} max={7} aria-label="Practice days completed"/>
     {!checked.length && !ai && <div className="pi-actions">
-      <button type="button" disabled={pending} onClick={()=>void personalize()}>
+      <button type="button" disabled={pending || !provider} onClick={()=>void personalize()}>
         {pending?"Planning…":"Personalize with AI"}</button>
-      <small>Optional · Sends only style and summary statistics to OpenAI. Choose before starting.</small>
+      <small>{provider?"Optional · Sends only style and summary statistics to "+provider+". Choose before starting.":"Local plan · No AI provider configured."}</small>
     </div>}
     {notice && <p role="status">{notice}</p>}
     <small>{ai?"AI schedule":"Stockfish-based schedule"} · {onDay?"Completed days are saved with this review.":"Progress stays in this tab."}</small>

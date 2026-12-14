@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import {Suspense} from "react";
 import {useSearchParams} from "next/navigation";
 import {PuzzlesPage} from "../../components/puzzles/PuzzlePlay";
@@ -10,5 +11,5 @@ function PuzzleMode() {
 }
 
 export default function Page(){
-  return <Suspense fallback={<p>Loading puzzles…</p>}><PuzzleMode/></Suspense>;
+  return <Suspense fallback={<ChessLoader label="Loading puzzles…"/>}><PuzzleMode/></Suspense>;
 }

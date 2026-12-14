@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../../components/ChessLoader";
 import { gameTitle } from "../../../lib/playable-games";
 import { ReplayBoard } from "../../../components/analysis/ReplayBoard";
 import { useParams } from "next/navigation";
@@ -7,6 +8,7 @@ import { ApiError, api } from "../../../api/client";
 import type { components } from "../../../api/schema";
 import { AnalysisReport, LabelBadge } from "../../../components/analysis/AnalysisReport";
 import { EvalGraph } from "../../../components/analysis/EvalGraph";
+import { MoveTutor } from "../../../components/coach/MoveTutor";
 import { CoachPanel } from "../../../components/coach/CoachPanel";
 import { ExplanationPanel } from "../../../components/explanations/ExplanationPanel";
 
@@ -175,7 +177,7 @@ function GameReplay({ id }: { id: string }) {
     }
   }
 
-  if (loading) return <p role="status" className="animate-pulse text-muted">Loading game…</p>;
+  if (loading) return <ChessLoader label="Loading game…"/>;
   if (error) return <p role="alert" className="text-error" data-testid="game-error">{error}</p>;
   if (!game) return <p role="alert" className="text-error">Game not found.</p>;
 
@@ -202,10 +204,12 @@ function GameReplay({ id }: { id: string }) {
             {starting ? "Starting…" : "Start analysis"}
           </button>
         )}
-        {running && (
-          <div className="flex items-center gap-2" data-testid="analysis-progress" role="status">
+        {starting && !running && <ChessLoader label="Starting analysis…"/>}
+        {generating && <ChessLoader label="Generating puzzles…"/>}
+      {running && (
+          <div data-testid="analysis-progress">
             <progress max={1} value={job?.progress ?? 0} className="h-2 w-40" />
-            <span className="text-sm text-muted">{Math.round((job?.progress ?? 0) * 100)}%</span>
+            <ChessLoader label="Analyzing game…" completed={job?.progress} total={1}/>
           </div>
         )}
         {jobError && (
@@ -319,6 +323,8 @@ function GameReplay({ id }: { id: string }) {
           <p className="mt-3 text-xs text-muted">Focus this area and use ← → to step, Home / End to jump.</p>
         </div>
       </div>
+
+      {moves.length > 0 && <MoveTutor move={moves.find(m=>m.ply===ply)}/>}
 
       {reportReady && positions.length > 0 && (
         <div className="mt-8 grid gap-6">

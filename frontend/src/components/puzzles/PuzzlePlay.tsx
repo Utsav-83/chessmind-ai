@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../ChessLoader";
 import Link from "next/link";
 import { PuzzleReview } from "./PuzzleReview";
 import { ChessBoard } from "../newui/board/ChessBoard";
@@ -63,6 +64,7 @@ export function buildSanFromSolution(fen: string, solverMoves: string[], engineR
 
 export function PuzzlesPage() {
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [fen, setFen] = useState("");
   const [positions, setPositions] = useState<string[]>([]);
@@ -93,6 +95,7 @@ export function PuzzlesPage() {
   }, [fen]);
 
   const loadPuzzle = useCallback(async (theme?: string) => {
+    setLoading(true);
     try {
       const themeQuery = theme && mockedDomains.includes("puzzles") ? `?theme=${encodeURIComponent(theme)}` : "";
       const next = await api<Puzzle>(`/api/v1/puzzles/next${themeQuery}`);
@@ -119,6 +122,8 @@ export function PuzzlesPage() {
     } catch (cause) {
       setPuzzle(null);
       setLoadError(cause instanceof ApiError ? cause.message : "Puzzle could not be loaded.");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -496,6 +501,8 @@ export function PuzzlesPage() {
               {status}
             </p>
           )}
+          {loading && <ChessLoader label="Loading puzzles…"/>}
+          {(hintPending || phase === "waiting_engine") && <ChessLoader label={hintPending ? "Getting hint…" : "Checking your move…"}/>}
           {loadError && (
             <p role="alert" className="mt-3 text-sm text-error" data-testid="puzzle-error">
               {loadError}

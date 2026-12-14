@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import {MessageCircle,ArrowUp} from "lucide-react";
 import {useEffect,useRef,useState} from "react";
 import {askReview} from "./bulkActions";
@@ -8,9 +9,9 @@ const starters=["What should I practise?","Why do I lose to lower-rated players?
   "Which opening should I improve?","Do I convert winning positions?","Do I trade too often?"];
 type Answer=Exclude<Awaited<ReturnType<typeof askReview>>,{error:string}>;
 type Turn={question:string;answer:Answer};
-type Props={id:string;username:string;count:number;base:string};
+type Props={provider?:string;id:string;username:string;count:number;base:string};
 
-export function ReviewCoach({id,username,count,base}:Props) {
+export function ReviewCoach({provider,id,username,count,base}:Props) {
   const [turns,setTurns]=useState<Turn[]>([]);
   const [input,setInput]=useState("");
   const [ai,setAi]=useState(false);
@@ -46,12 +47,13 @@ export function ReviewCoach({id,username,count,base}:Props) {
     <div ref={log} className="pi-dialog" role="log" aria-label="Coaching conversation">
       {turns.map(({question,answer},i)=><article key={i}>
         <div className="pi-question">{question}</div>
-        <small>{answer.mode==="ai"?"AI-assisted":answer.mode==="fallback"?"AI unavailable · Local coach":"Local coach"} · {answer.scope}</small>
+        <small>{answer.mode==="ai"?provider+" · AI-assisted":answer.mode==="fallback"?"AI unavailable · Local coach":"Local coach"} · {answer.scope}</small>
+        {answer.reason && <small>{answer.reason}</small>}
         <p>{answer.text}</p>
         {answer.advice && <p><strong>Try this. </strong>{answer.advice}</p>}
         {answer.example && <GameEvidence hideLine base={base} item={answer.example}/>}
       </article>)}
-      {pending && <p role="status">Checking your review…</p>}
+      {pending && <ChessLoader label={ai?"Asking "+provider+"…":"Checking your review…"}/>}
     </div>
     {failed && <div role="alert" className="pi-actions">{failed.error}
       <button type="button" onClick={()=>void send(failed.question)}>Retry</button></div>}
@@ -64,7 +66,7 @@ export function ReviewCoach({id,username,count,base}:Props) {
         disabled={!!pending} onChange={e=>setInput(e.target.value)}/>
       <button type="submit" className="pi-primary" disabled={!input.trim()||!!pending}><ArrowUp size={16}/> Ask</button>
     </form>
-    <label><input type="checkbox" checked={ai} disabled={!!pending} onChange={e=>setAi(e.target.checked)}/> Use AI for questions and exercises</label>
-    <small>Optional · Sends your question and previous topic to OpenAI when configured. Game records stay local.</small>
+    <label><input type="checkbox" checked={ai} disabled={!!pending || !provider} onChange={e=>setAi(e.target.checked)}/> Use AI for questions and exercises</label>
+    <small>{provider?"Optional · Sends your question and previous topic to "+provider+". Game records stay local.":"Local coach · No AI provider configured."}</small>
   </section>;
 }

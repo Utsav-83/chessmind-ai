@@ -35,6 +35,7 @@ export function normalize(game:SourceGame, name:string, lichess:boolean) {
     result:won ? "win" : lost ? "loss" : "draw",
     timeout:lost && (lichess ? game.status === "outoftime" : me.result === "timeout"),
     format:format[0].toUpperCase()+format.slice(1),
+    ...(lichess && game.opening?.name?{openingName:game.opening.name}:{}),
     opening:(lichess ? game.opening?.name?.split(":")[0] : chessOpening(game)) || "Unclassified",
   };
 }

@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -82,7 +83,7 @@ export default function LearningPage() {
     return (
       <>
         <h1 className="text-4xl font-bold">Learning</h1>
-        <div role="status" className="mt-8 text-muted">Loading your learning profile…</div>
+        <ChessLoader label="Loading your learning profile…"/>
       </>
     );
   }

@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState, useEffect, Suspense } from "react";
@@ -66,6 +67,7 @@ function LoginForm() {
           {pending ? "Signing in…" : "Continue"}
         </button>
       </form>
+      {pending && <ChessLoader label="Signing in…"/>}
       <p className="mt-4 text-sm text-muted">
         No account? <Link className="text-move-best underline" href="/register">Create one</Link>
       </p>
@@ -75,7 +77,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div role="status" className="p-8 text-muted">Loading…</div>}>
+    <Suspense fallback={<ChessLoader label="Loading…"/>}>
       <LoginForm />
     </Suspense>
   );

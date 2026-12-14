@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import {useState} from "react";
 import {Chess} from "chess.js";
 import {ChessBoard} from "../../components/newui/board/ChessBoard";
@@ -62,6 +63,7 @@ export function PersonalBoard({id,puzzle:p,finish,next}:Props) {
       <ChessBoard fen={board.fen()} orientation={p.game.color==="Black"?"black":"white"}
         viewOnly={done||browsing||waiting} onMove={(from,to,promotion)=>void send(from+to+(promotion??""))} showBestMoveArrow={showArrow}
         bestMoveArrow={showArrow?{from:arrow.slice(0,2),to:arrow.slice(2,4)}:null}/>
+      {waiting && <ChessLoader label="Checking position…"/>}
       {step>0 && <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className={button} disabled={waiting||!cursor} onClick={()=>setCursor(cursor-1)}>Previous</button>
         <span>{cursor} / {step}</span>

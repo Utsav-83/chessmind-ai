@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import { gameTitle, playableGames } from "../../lib/playable-games";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -6,7 +7,7 @@ import { ApiError, api } from "../../api/client";
 import type { components } from "../../api/schema";
 
 export default function GamesPage() {
-  const [games, setGames] = useState<ReturnType<typeof playableGames>>([]);
+  const [games, setGames] = useState<ReturnType<typeof playableGames> | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export default function GamesPage() {
       </header>
       {error && <p role="alert" className="mt-4 text-error">{error}</p>}
       <ul className="game-list mt-6 rounded-card border border-line bg-card p-3">
-        {games.map((game) => (
+        {games?.map((game) => (
           <li key={game.id} className="rounded-card border border-line bg-card p-5">
             <Link className="font-semibold text-move-best hover:underline" href={`/games/${game.id}`}>
               {gameTitle(game.players)}
@@ -33,7 +34,8 @@ export default function GamesPage() {
             <p className="text-sm text-muted">{game.event ?? "Upload"} · {game.result ?? "—"} · {game.moveCount} {game.moveCount === 1 ? "move" : "moves"}</p>
           </li>
         ))}
-        {!error && games.length === 0 && <li className="text-muted">No games yet.</li>}
+        {!error && !games && <li><ChessLoader label="Loading games…"/></li>}
+        {!error && games?.length === 0 && <li className="text-muted">No games yet.</li>}
       </ul>
     </>
   );

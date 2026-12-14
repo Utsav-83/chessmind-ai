@@ -8,7 +8,8 @@ export type Source=Game & {pgn:string};
 type Score={cp:number}|{mate_in:number}|{result:string};
 type Moment={number:number; played:string; best:string; line:string; loss:number; label:string;
   before:Score; after:Score; missed:boolean; depth:number};
-export type Review={candidates?:Candidate[];signals?:Signals;engine:string; moves:number; loss:number; mistakes:number; inaccuracies:number;
+export type OpeningError=Pick<Moment,"number"|"played"|"best"|"line"|"loss">;
+export type Review={openingMoves?:string[];openingErrors?:OpeningError[];candidates?:Candidate[];signals?:Signals;engine:string; moves:number; loss:number; mistakes:number; inaccuracies:number;
   blunders:number; missed:number; moments:Moment[]};
 export type Result=Review & {game:Game};
 type State="running"|"pausing"|"paused"|"complete"|"failed"|"cancelled";
@@ -17,6 +18,7 @@ export type Batch={
   seen:Set<string>; skipped:number; error?:string; current?:string;
 };
 export type Snapshot={
+  provider?:'NVIDIA';
   profile:Profile;
   id:string; state:State; options:Options; current?:string; error?:string; skipped:number;
   completed:number; results:Result[]; page:number;

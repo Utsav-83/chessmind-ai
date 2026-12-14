@@ -1,5 +1,6 @@
 "use client";
 
+import {ChessLoader} from "../ChessLoader";
 import type { Chess } from "chess.js";
 import { useEffect, useState } from "react";
 import { formatEval } from "./EvalBar";
@@ -47,7 +48,7 @@ export function EngineLines({ analysis, play, disabled }: Props) {
   return (
     <div className="space-y-2 border-t border-line pt-4" aria-live="polite">
       <h3 className="font-semibold">Stockfish</h3>
-      {!lines ? <p>Analyzing position...</p> : !best ? <p>Stockfish unavailable. <button className="rounded-control border border-line px-3 py-2"
+      {!lines ? <ChessLoader label="Analyzing position..."/> : !best ? <p>Stockfish unavailable. <button className="rounded-control border border-line px-3 py-2"
         onClick={retry}>Retry</button></p> : <>
         {lines.map(({ move, score, san }) => <button key={move} data-testid="engine-line"
           className="block w-full rounded-control bg-raised p-3 text-left text-sm hover:underline"

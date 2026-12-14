@@ -1,4 +1,5 @@
 "use client";
+import {ChessLoader} from "../../components/ChessLoader";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
@@ -70,6 +71,7 @@ export default function RegisterPage() {
           {pending ? "Creating…" : "Register"}
         </button>
       </form>
+      {pending && <ChessLoader label="Creating account…"/>}
       <p className="mt-4 text-sm text-muted">
         Already registered? <Link className="text-move-best underline" href="/login">Sign in</Link>
       </p>

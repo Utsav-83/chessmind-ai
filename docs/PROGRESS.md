@@ -280,3 +280,33 @@ Saved Stockfish reviews, per-format charts, weekly results, error trends, practi
 Single-server storage. Mock access depends on the browser cookie. No historical tab-only attempt backfill or sync across servers.
 D33 records persistence, grouping, streak and goal rules.
 2026-12-13
+
+Phase 4D (FR-08, FR-14, FR-15)
+Opening results by colour and format, recorded continuations, mistake review and interactive Stockfish alternatives.
+Older reviews have limited error evidence. Restoring moves depends on public archive availability.
+D34 records replay, scoring and sample limits.
+2026-12-14
+
+Loading feedback (FR-04, FR-08, FR-14, FR-15, FR-17)
+Shared loader across imports, reviews, puzzles, coaching, account and page requests.
+Unknown totals use an animated knight. Puzzle percentages refer to positions checked.
+D35 records the source and delay for history facts.
+2026-12-14
+
+NVIDIA Player Insights (FR-15, FR-17)
+Verified a live coach reply on a saved review and a seven-day plan with synthetic statistics.
+No cloud access for other screens. Hosted availability depends on provider limits.
+D36 records consent, selection and fallback rules.
+2026-12-14
+
+Game move coach (FR-04, FR-07, FR-17)
+Verified on the Games page using the original position, engine reply and NVIDIA-assisted exercise selection.
+Recorded moves only. Existing report chat and saved explanations retain their previous providers.
+D37 records on-demand local verification, privacy and mate wording.
+2026-12-14
+
+NVIDIA resilience (FR-07, FR-15, FR-17)
+The web coaches share a bounded request cache and use local responses when NVIDIA times out or rate limits calls.
+Cache and cooldown are per server process. Ollama remains a future option.
+D38 documents selection, expiry, concurrency and fallback.
+2026-12-14
